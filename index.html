@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>龍焰討伐 — 四職業共鬥打龍小遊戲</title>
+<style>
+  :root {
+    --bg: #0b0e17;
+    --panel: rgba(16, 21, 34, 0.9);
+    --panel-solid: #121827;
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --gold: #f59e0b;
+    --danger: #ef4444;
+    --success: #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+    touch-action: none;
+  }
+  #app {
+    position: relative; width: 100vw; height: 100vh;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #gameCanvas {
+    display: block; width: 100%; height: 100%;
+    background: #0d111d; cursor: crosshair;
+  }
+  .top-hud {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    width: min(760px, calc(100% - 24px));
+    pointer-events: none; z-index: 10;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .boss-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 14px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .boss-header {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    margin-bottom: 5px; flex-wrap: wrap;
+  }
+  .boss-name {
+    font-weight: 800; font-size: clamp(14px, 2.2vw, 18px);
+    letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px;
+  }
+  .boss-badge {
+    font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
+  }
+  .boss-traits { font-size: 11px; color: var(--muted); }
+  .boss-hp-wrap {
+    position: relative; width: 100%; height: 16px;
+    background: rgba(15, 23, 42, 0.9); border-radius: 999px;
+    overflow: hidden; border: 1px solid rgba(255,255,255,0.14);
+  }
+  .boss-hp-fill {
+    height: 100%; width: 100%; transition: width 0.08s linear;
+    background: linear-gradient(90deg, #dc2626, #f97316);
+  }
+  .boss-hp-text {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+  }
+  .boss-banner {
+    text-align: center; font-size: 13px; font-weight: 700;
+    color: #fde68a; text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+    min-height: 18px; opacity: 0; transition: opacity 0.25s;
+  }
+  .boss-banner.show { opacity: 1; }
+  .util-bar {
+    position: absolute; top: 10px; right: 12px; z-index: 15;
+    display: flex; gap: 6px;
+  }
+  .util-btn {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 9px;
+    padding: 6px 10px; font-size: 12px; font-weight: 600;
+    cursor: pointer; backdrop-filter: blur(6px);
+    transition: transform 0.1s, background 0.15s;
+  }
+  .util-btn:hover { background: rgba(30, 41, 59, 0.95); }
+  .util-btn:active { transform: scale(0.96); }
+  .bottom-hud {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    width: min(920px, calc(100% - 20px));
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 10px;
+    z-index: 12; pointer-events: none;
+  }
+  .party-strip { display: flex; gap: 6px; pointer-events: auto; flex-wrap: wrap; }
+  .hero-card {
+    width: 118px; background: var(--panel); border: 1.5px solid var(--border);
+    border-radius: 10px; padding: 6px 8px; cursor: pointer;
+    backdrop-filter: blur(6px); transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+  }
+  .hero-card:hover { transform: translateY(-2px); }
+  .hero-card.active {
+    border-color: #fbbf24; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.28);
+  }
+  .hero-card.dead { opacity: 0.55; filter: grayscale(0.5); }
+  .hero-top {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; font-weight: 700; margin-bottom: 4px;
+  }
+  .hero-key {
+    font-size: 10px; padding: 1px 5px; border-radius: 4px;
+    background: rgba(255,255,255,0.12); color: #e2e8f0;
+  }
+  .hero-tag { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .mini-bar {
+    height: 7px; background: rgba(15,23,42,0.9); border-radius: 999px;
+    overflow: hidden; margin-top: 3px; position: relative;
+  }
+  .mini-bar-fill { height: 100%; transition: width 0.08s linear; }
+  .shield-bar { height: 4px; margin-top: 2px; }
+  .skill-bar {
+    display: flex; gap: 6px; pointer-events: auto;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 6px 8px; backdrop-filter: blur(8px);
+  }
+  .skill-slot {
+    position: relative; width: 64px; height: 58px;
+    border-radius: 9px; border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(15, 23, 42, 0.85); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; cursor: pointer; overflow: hidden;
+  }
+  .skill-slot:active { transform: scale(0.95); }
+  .skill-key { position: absolute; top: 3px; left: 5px; font-size: 10px; font-weight: 800; color: #fbbf24; }
+  .skill-icon { font-size: 18px; line-height: 1; }
+  .skill-name { font-size: 10px; color: #cbd5e1; font-weight: 600; white-space: nowrap; }
+  .skill-cd {
+    position: absolute; inset: 0; background: rgba(2, 6, 23, 0.78);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 800; color: #f8fafc;
+  }
+  .skill-cd.ready { display: none; }
+  .touch-controls { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 14; }
+  .touch-controls.visible { display: block; }
+  .joy-base {
+    position: absolute; left: 20px; bottom: 88px; width: 112px; height: 112px;
+    border-radius: 50%; background: rgba(15, 23, 42, 0.55);
+    border: 2px solid rgba(148, 163, 184, 0.35); pointer-events: auto;
+    touch-action: none;
+  }
+  .joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
+    margin: -23px 0 0 -23px; border-radius: 50%;
+    background: rgba(248, 250, 252, 0.75); box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .touch-btns {
+    position: absolute; right: 16px; bottom: 88px;
+    display: grid; grid-template-columns: repeat(2, 58px); gap: 8px;
+    pointer-events: auto;
+  }
+  .t-btn {
+    width: 58px; height: 58px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.28);
+    background: rgba(15, 23, 42, 0.78); color: #fff;
+    font-size: 12px; font-weight: 800; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; touch-action: none;
+  }
+  .t-btn.atk { background: rgba(239, 68, 68, 0.75); }
+  .t-btn.q { background: rgba(59, 130, 246, 0.75); }
+  .t-btn.e { background: rgba(168, 85, 247, 0.75); }
+  .t-btn.sp { background: rgba(16, 185, 129, 0.75); }
+  .overlay {
+    position: absolute; inset: 0; z-index: 30;
+    background: radial-gradient(circle at 50% 30%, rgba(30, 41, 59, 0.85), rgba(6, 9, 18, 0.96));
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    overflow-y: auto;
+  }
+  .overlay.hidden { display: none; }
+  .modal {
+    width: min(760px, 100%); background: var(--panel-solid);
+    border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 18px;
+    padding: 22px 24px; box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    max-height: calc(100vh - 32px); overflow-y: auto;
+  }
+  .modal-title {
+    font-size: clamp(22px, 3.6vw, 32px); font-weight: 900;
+    background: linear-gradient(90deg, #fbbf24, #f97316, #ef4444);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    text-align: center; margin-bottom: 6px;
+  }
+  .modal-sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
+  .dragon-preview-box {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; flex-wrap: wrap;
+  }
+  .dragon-preview-info { font-size: 13px; line-height: 1.5; }
+  .dragon-preview-info strong { font-size: 15px; }
+  .class-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .class-card {
+    background: rgba(15, 23, 42, 0.8); border: 2px solid var(--border);
+    border-radius: 12px; padding: 12px 10px; cursor: pointer;
+    transition: transform 0.12s, border-color 0.15s, background 0.15s;
+    text-align: left; color: var(--text);
+  }
+  .class-card:hover { transform: translateY(-2px); background: rgba(30, 41, 59, 0.85); }
+  .class-card.selected {
+    border-color: #fbbf24; background: rgba(251, 191, 36, 0.1);
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25);
+  }
+  .class-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .class-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .class-name { font-size: 15px; font-weight: 800; }
+  .class-role { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .class-skills { font-size: 11px; color: #cbd5e1; line-height: 1.45; }
+  .controls-hint {
+    background: rgba(15, 23, 42, 0.65); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #cbd5e1;
+    line-height: 1.6; margin-bottom: 16px;
+  }
+  .btn-row { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  .primary-btn {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #fff; border: none; border-radius: 12px;
+    padding: 12px 26px; font-size: 15px; font-weight: 800;
+    cursor: pointer; box-shadow: 0 8px 20px rgba(234, 88, 12, 0.35);
+    transition: transform 0.12s, filter 0.15s;
+  }
+  .primary-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .primary-btn:active { transform: scale(0.97); }
+  .secondary-btn {
+    background: rgba(30, 41, 59, 0.9); color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 18px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .secondary-btn:hover { background: rgba(51, 65, 85, 0.9); }
+  .stats-table { width: 100%; border-collapse: collapse; margin: 14px 0 18px; font-size: 13px; }
+  .stats-table th, .stats-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+  .stats-table th:first-child, .stats-table td:first-child { text-align: left; }
+  .stats-table th { color: var(--muted); font-weight: 700; font-size: 12px; }
+  .summary-meta {
+    display: flex; justify-content: center; gap: 18px; flex-wrap: wrap;
+    font-size: 13px; color: #cbd5e1; margin-bottom: 10px;
+  }
+  @media (max-width: 780px) {
+    .class-grid { grid-template-columns: repeat(2, 1fr); }
+    .hero-card { width: 82px; padding: 5px 6px; }
+    .hero-tag { display: none; }
+    .skill-slot { width: 52px; height: 50px; }
+    .skill-name { font-size: 9px; }
+    .bottom-hud { bottom: 6px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="top-hud" id="topHud" style="display:none;">
+    <div class="boss-card">
+      <div class="boss-header">
+        <div class="boss-name">
+          <span id="bossNameText">巨龍</span>
+          <span class="boss-badge" id="bossPhaseBadge">第一階段</span>
+        </div>
+        <div class="boss-traits" id="bossTraitsText"></div>
+      </div>
+      <div class="boss-hp-wrap">
+        <div class="boss-hp-fill" id="bossHpFill"></div>
+        <div class="boss-hp-text" id="bossHpText">0 / 0</div>
+      </div>
+    </div>
+    <div class="boss-banner" id="bossBanner"></div>
+  </div>
+
+  <div class="util-bar">
+    <button class="util-btn" id="btnMute" title="開關音效">🔊 音效開</button>
+    <button class="util-btn" id="btnTouch" title="切換觸控按鈕">📱 觸控</button>
+    <button class="util-btn" id="btnNewDragon" style="display:none;">🐉 換一隻龍</button>
+  </div>
+
+  <div class="bottom-hud" id="bottomHud" style="display:none;">
+    <div class="party-strip" id="partyStrip"></div>
+    <div class="skill-bar" id="skillBar"></div>
+  </div>
+
+  <div class="touch-controls" id="touchControls">
+    <div class="joy-base" id="joyBase"><div class="joy-knob" id="joyKnob"></div></div>
+    <div class="touch-btns">
+      <button class="t-btn q" id="tBtnQ">Q<span style="font-size:10px">技能1</span></button>
+      <button class="t-btn e" id="tBtnE">E<span style="font-size:10px">大招</span></button>
+      <button class="t-btn sp" id="tBtnSp">閃避</button>
+      <button class="t-btn atk" id="tBtnAtk">普攻</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="modal">
+      <div class="modal-title">🐉 龍焰討伐</div>
+      <div class="modal-sub">單人操控 ＋ 3 位智慧 AI 隊友即時共鬥｜每次開戰都會遇見全新外觀與元素的遠古巨龍</div>
+
+      <div class="dragon-preview-box">
+        <div class="dragon-preview-info" id="startDragonInfo"></div>
+        <button class="secondary-btn" id="btnRerollDragon" style="padding:8px 14px;font-size:12px;">🎲 隨機換一隻巨龍</button>
+      </div>
+
+      <div class="class-grid" id="classGrid"></div>
+
+      <div class="controls-hint">
+        <strong>操作說明：</strong>
+        <code>WASD</code> / 方向鍵移動 ｜ 滑鼠瞄準 ＋ <strong>左鍵（可按住）</strong>普攻 ｜
+        <code>Q</code> 職業技能 ｜ <code>E</code> 終極大招 ｜ <code>Space</code> 閃避位移 ｜
+        按 <code>1</code>～<code>4</code> 或點擊左下隊友頭像可<strong>隨時切換操控職業</strong>，其餘 3 位由 AI 自動坦傷、風箏輸出與治療復活！
+      </div>
+
+      <div class="btn-row">
+        <button class="primary-btn" id="btnStartGame">⚔️ 開始討伐巨龍</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="endOverlay">
+    <div class="modal">
+      <div class="modal-title" id="endTitle">討伐成功！</div>
+      <div class="modal-sub" id="endSub"></div>
+      <div class="summary-meta" id="endMeta"></div>
+      <table class="stats-table">
+        <thead>
+          <tr><th>職業</th><th>輸出傷害</th><th>承受傷害</th><th>團隊治療</th><th>狀態</th></tr>
+        </thead>
+        <tbody id="endStatsBody"></tbody>
+      </table>
+      <div class="btn-row">
+        <button class="primary-btn" id="btnNextDragon">🐉 挑戰下一隻全新巨龍</button>
+        <button class="secondary-btn" id="btnBackMenu">選擇起始職業</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const Sound = (() => {
+    let ctx = null;
+    let muted = false;
+    function ensure() {
+      if (muted) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+      return ctx;
+    }
+    function tone(freq, endFreq, dur, type = "sine", vol = 0.12, delay = 0) {
+      const c = ensure();
+      if (!c) return;
+      const now = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+    function noise(dur, vol = 0.12, freq = 600) {
+      const c = ensure();
+      if (!c) return;
+      const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const filter = c.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = freq;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(vol, c.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      src.start();
+    }
+    return {
+      get muted() { return muted; },
+      toggle() { muted = !muted; return muted; },
+      slash() { noise(0.09, 0.12, 1600); tone(320, 110, 0.09, "sawtooth", 0.08); },
+      bolt() { tone(680, 320, 0.1, "triangle", 0.08); },
+      arrow() { tone(920, 420, 0.07, "sine", 0.07); },
+      boom() { noise(0.28, 0.22, 360); tone(140, 38, 0.28, "sawtooth", 0.14); },
+      heal() { tone(523, 784, 0.18, "sine", 0.09); tone(659, 1046, 0.22, "sine", 0.08, 0.06); },
+      shield() { tone(360, 540, 0.16, "triangle", 0.1); tone(720, 960, 0.16, "sine", 0.07, 0.04); },
+      dodge() { noise(0.08, 0.09, 2200); tone(260, 520, 0.08, "sine", 0.06); },
+      roar() { noise(0.55, 0.24, 280); tone(120, 48, 0.55, "sawtooth", 0.18); },
+      hit() { tone(180, 75, 0.07, "square", 0.06); },
+      victory() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f * 1.02, 0.28, "triangle", 0.11, i * 0.11)); },
+      defeat() { [330, 294, 247, 196].forEach((f, i) => tone(f, f * 0.96, 0.3, "sawtooth", 0.09, i * 0.14)); }
+    };
+  })();
+
+  const CLASS_DEFS = [
+    {
+      id: "mage", key: "1", name: "法師", title: "元素魔導士", role: "遠程高爆發 AoE",
+      color: "#a855f7", accent: "#e9d5ff", maxHp: 340, speed: 215, range: 360,
+      atkCd: 0.42, qCd: 5.5, eCd: 13.0, spCd: 3.5,
+      atkName: "奧術飛彈", qName: "烈焰火球", eName: "星隕風暴", spName: "瞬移閃避",
+      atkIcon: "✨", qIcon: "🔥", eIcon: "☄️", spIcon: "⚡",
+      desc: "Q 烈焰火球爆裂｜E 星隕風暴大招｜Space 瞬移"
+    },
+    {
+      id: "knight", key: "2", name: "騎士", title: "聖殿守護者", role: "前排近戰坦克",
+      color: "#3b82f6", accent: "#bfdbfe", maxHp: 620, speed: 205, range: 112,
+      atkCd: 0.48, qCd: 6.5, eCd: 12.0, spCd: 3.8,
+      atkName: "聖劍斬擊", qName: "挑釁舉盾", eName: "聖光壁壘", spName: "盾衝",
+      atkIcon: "⚔️", qIcon: "🛡️", eIcon: "🔰", spIcon: "💨",
+      desc: "Q 挑釁吸仇恨減傷｜E 全隊護盾｜Space 盾衝"
+    },
+    {
+      id: "archer", key: "3", name: "射手", title: "疾風遊俠", role: "高機動遠程 DPS",
+      color: "#10b981", accent: "#a7f3d0", maxHp: 370, speed: 245, range: 390,
+      atkCd: 0.28, qCd: 5.0, eCd: 11.5, spCd: 3.0,
+      atkName: "疾風連射", qName: "貫穿狙擊", eName: "萬箭齊發", spName: "後跳翻滾",
+      atkIcon: "🏹", qIcon: "🎯", eIcon: "🌧️", spIcon: "🍃",
+      desc: "Q 高暴擊貫穿狙擊｜E 箭雨範圍｜Space 後跳"
+    },
+    {
+      id: "priest", key: "4", name: "牧師", title: "晨曦祭司", role: "團隊治療與復活",
+      color: "#f59e0b", accent: "#fef3c7", maxHp: 400, speed: 215, range: 320,
+      atkCd: 0.52, qCd: 4.8, eCd: 14.0, spCd: 3.6,
+      atkName: "聖光彈", qName: "治癒聖環", eName: "聖域降臨", spName: "聖光步",
+      atkIcon: "🌟", qIcon: "💚", eIcon: "✝️", spIcon: "🕊️",
+      desc: "Q 治癒低血量隊友｜E 全隊回血＋復活｜Space 聖光步"
+    }
+  ];
+
+  const DRAGON_ARCHETYPES = [
+    {
+      id: "flame", name: "烈焰古龍", prefixes: ["焚天", "赤焰", "焦土", "紅蓮"],
+      body: "#b91c1c", belly: "#fb923c", wing: "#7f1d1d", accent: "#f97316",
+      eye: "#fef08a", breath: "#ff5722", aura: "rgba(249,115,22,0.28)",
+      flavor: "灼熱龍息與隕石火雨"
+    },
+    {
+      id: "frost", name: "極凍冰霜龍", prefixes: ["霧鱗", "寒霜", "冰封", "極夜"],
+      body: "#0284c7", belly: "#bae6fd", wing: "#0c4a6e", accent: "#38bdf8",
+      eye: "#e0f2fe", breath: "#7dd3fc", aura: "rgba(56,189,248,0.28)",
+      flavor: "寒冰吐息與冰晶衝擊"
+    },
+    {
+      id: "thunder", name: "雷霆風暴龍", prefixes: ["雷殛", "蒼穹", "震電", "風暴"],
+      body: "#4f46e5", belly: "#c7d2fe", wing: "#312e81", accent: "#818cf8",
+      eye: "#fef08a", breath: "#60a5fa", aura: "rgba(129,140,248,0.28)",
+      flavor: "連鎖落雷與疾風突襲"
+    },
+    {
+      id: "shadow", name: "深淵暗影龍", prefixes: ["蝕月", "虛空", "幽冥", "暗噬"],
+      body: "#581c87", belly: "#c084fc", wing: "#2e1065", accent: "#a855f7",
+      eye: "#f43f5e", breath: "#c026d3", aura: "rgba(168,85,247,0.3)",
+      flavor: "暗影吐息與虛空震盪"
+    },
+    {
+      id: "venom", name: "翡翠劇毒龍", prefixes: ["蝕骨", "瘴霧", "翠毒", "沼澤"],
+      body: "#15803d", belly: "#bbf7d0", wing: "#14532d", accent: "#22c55e",
+      eye: "#fde047", breath: "#4ade80", aura: "rgba(34,197,94,0.28)",
+      flavor: "腐蝕毒霧與劇毒飛彈"
+    },
+    {
+      id: "crystal", name: "星界水晶龍", prefixes: ["星輝", "稜鏡", "琉璃", "天穹"],
+      body: "#0d9488", belly: "#ccfbf1", wing: "#115e59", accent: "#2dd4bf",
+      eye: "#f0abfc", breath: "#5eead4", aura: "rgba(45,212,191,0.28)",
+      flavor: "星界折射光束與水晶爆裂"
+    },
+    {
+      id: "radiant", name: "黃金聖龍", prefixes: ["曦光", "聖輝", "耀金", "天啟"],
+      body: "#b45309", belly: "#fef3c7", wing: "#78350f", accent: "#fbbf24",
+      eye: "#ffffff", breath: "#fde047", aura: "rgba(251,191,36,0.3)",
+      flavor: "聖炎吐息與審判光環"
+    },
+    {
+      id: "obsidian", name: "熔岩黑曜龍", prefixes: ["黑曜", "地核", "燼滅", "熔岩"],
+      body: "#27272a", belly: "#ef4444", wing: "#18181b", accent: "#f43f5e",
+      eye: "#fb923c", breath: "#ef4444", aura: "rgba(244,63,94,0.3)",
+      flavor: "熔岩裂縫與黑曜衝鋒"
+    }
+  ];
+
+  const HORN_STYLES = [
+    { id: "curved", label: "彎角" },
+    { id: "crown", label: "皇冠角" },
+    { id: "forked", label: "雙分叉角" },
+    { id: "crystal", label: "水晶稜角" }
+  ];
+  const WING_STYLES = [
+    { id: "bat", label: "蝠翼" },
+    { id: "feathered", label: "羽翼" },
+    { id: "crystal", label: "結晶翼" },
+    { id: "bone", label: "骨翼" }
+  ];
+  const TAIL_STYLES = [
+    { id: "flame", label: "火尾" },
+    { id: "ice", label: "冰晶尾" },
+    { id: "orb", label: "雷球尾" },
+    { id: "stinger", label: "毒刺尾" }
+  ];
+
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  let lastArchetypeId = null;
+  function generateDragonBlueprint() {
+    const pool = DRAGON_ARCHETYPES.filter(a => a.id !== lastArchetypeId);
+    const arch = pick(pool);
+    lastArchetypeId = arch.id;
+    const prefix = pick(arch.prefixes);
+    const horn = pick(HORN_STYLES);
+    const wing = pick(WING_STYLES);
+    const tail = pick(TAIL_STYLES);
+    const spineCount = 4 + Math.floor(Math.random() * 4);
+    const scale = 0.94 + Math.random() * 0.14;
+    return {
+      archetype: arch,
+      fullName: "「" + prefix + "」" + arch.name,
+      horn, wing, tail, spineCount, scale,
+      maxHp: 5600 + Math.floor(Math.random() * 900)
+    };
+  }
+
+  const WORLD_W = 1400;
+  const WORLD_H = 920;
+  const ARENA_PAD = 72;
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  let selectedStartClass = "mage";
+  let pendingBlueprint = generateDragonBlueprint();
+  let state = null;
+  let lastTime = performance.now();
+
+  const keys = Object.create(null);
+  const mouse = { x: viewW / 2, y: viewH / 2, down: false, worldX: WORLD_W / 2, worldY: WORLD_H / 2 };
+  const joy = { active: false, dx: 0, dy: 0, touchId: null };
+  let touchAttackHeld = false;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+  function angleTo(x1, y1, x2, y2) { return Math.atan2(y2 - y1, x2 - x1); }
+  function angleDiff(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function createBattle(startClassId, blueprint) {
+    const bp = blueprint || generateDragonBlueprint();
+    const spawnOffsets = [
+      { x: -160, y: 210 },
+      { x: 0, y: 175 },
+      { x: 160, y: 210 },
+      { x: 0, y: 265 }
+    ];
+    const heroes = CLASS_DEFS.map((def, i) => ({
+      id: def.id,
+      def,
+      x: WORLD_W / 2 + spawnOffsets[i].x,
+      y: WORLD_H / 2 + spawnOffsets[i].y,
+      aim: -Math.PI / 2,
+      hp: def.maxHp,
+      maxHp: def.maxHp,
+      shield: 0,
+      shieldTimer: 0,
+      alive: true,
+      atkCd: 0, qCd: 0, eCd: 0, spCd: 0,
+      invuln: 0,
+      guardTimer: 0,
+      flash: 0,
+      stats: { damage: 0, taken: 0, healing: 0 },
+      aiStrafeDir: i % 2 === 0 ? 1 : -1,
+      aiStrafeTimer: 1.5 + Math.random() * 2
+    }));
+
+    const dragon = {
+      bp,
+      x: WORLD_W / 2,
+      y: WORLD_H / 2 - 140,
+      angle: Math.PI / 2,
+      hp: bp.maxHp,
+      maxHp: bp.maxHp,
+      phase: 1,
+      radius: 62 * bp.scale,
+      wingPhase: 0,
+      breathPhase: 0,
+      jawOpen: 0,
+      tailPhase: 0,
+      flash: 0,
+      tauntTarget: null,
+      tauntTimer: 0,
+      attackCd: 2.1,
+      busyTimer: 0,
+      charging: null
+    };
+
+    return {
+      running: true,
+      ended: false,
+      result: null,
+      elapsed: 0,
+      controlledId: startClassId,
+      heroes,
+      dragon,
+      projectiles: [],
+      telegraphs: [],
+      zones: [],
+      particles: [],
+      floats: [],
+      shake: 0,
+      bannerTimer: 0,
+      camX: WORLD_W / 2,
+      camY: WORLD_H / 2
+    };
+  }
+
+  function showBanner(msg, dur = 2.6) {
+    const el = document.getElementById("bossBanner");
+    el.textContent = msg;
+    el.classList.add("show");
+    if (state) state.bannerTimer = dur;
+  }
+
+  function spawnParticles(x, y, color, count = 10, speed = 130, size = 4, life = 0.45) {
+    if (!state) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.35 + Math.random() * 0.75);
+      state.particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        color, size: size * (0.6 + Math.random() * 0.7),
+        life: life * (0.6 + Math.random() * 0.6), maxLife: life
+      });
+    }
+  }
+
+  function spawnFloat(x, y, text, color = "#fff", size = 15) {
+    if (!state) return;
+    state.floats.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y: y - 12,
+      vy: -42,
+      text, color, size, life: 0.9, maxLife: 0.9
+    });
+  }
+
+  function damageDragon(hero, dmg, isCrit = false, x = null, y = null) {
+    const d = state.dragon;
+    if (!state.running || d.hp <= 0) return;
+    const finalDmg = Math.round(dmg);
+    d.hp = Math.max(0, d.hp - finalDmg);
+    d.flash = 0.12;
+    hero.stats.damage += finalDmg;
+    spawnFloat(x ?? d.x, y ?? (d.y - 36), (isCrit ? "💥 " : "") + finalDmg, isCrit ? "#fde047" : hero.def.accent, isCrit ? 19 : 15);
+
+    if (d.phase === 1 && d.hp > 0 && d.hp <= d.maxHp * 0.5) {
+      d.phase = 2;
+      state.shake = 14;
+      Sound.roar();
+      showBanner("🔥 " + d.bp.fullName + " 進入第二階段狂暴！攻速與元素威力大幅提升！", 3.8);
+      spawnParticles(d.x, d.y, d.bp.archetype.accent, 42, 260, 7, 0.8);
+      state.telegraphs.push({
+        type: "ring", x: d.x, y: d.y, r: 290, innerR: 75,
+        timer: 1.25, maxTimer: 1.25, damage: 115, color: d.bp.archetype.accent
+      });
+    }
+
+    if (d.hp <= 0) endBattle(true);
+  }
+
+  function damageHero(hero, rawDmg, srcColor = "#ef4444") {
+    if (!hero.alive || hero.invuln > 0 || !state.running) return;
+    let dmg = rawDmg;
+    if (hero.guardTimer > 0) dmg *= 0.45;
+    dmg = Math.round(dmg);
+    let absorbed = 0;
+    if (hero.shield > 0) {
+      absorbed = Math.min(hero.shield, dmg);
+      hero.shield -= absorbed;
+      dmg -= absorbed;
+    }
+    hero.hp = Math.max(0, hero.hp - dmg);
+    hero.stats.taken += dmg + absorbed;
+    hero.flash = 0.18;
+    Sound.hit();
+    if (dmg > 0) {
+      spawnFloat(hero.x, hero.y - 22, "-" + dmg, "#fca5a5", 15);
+      spawnParticles(hero.x, hero.y, srcColor, 8, 100, 4, 0.35);
+    } else if (absorbed > 0) {
+      spawnFloat(hero.x, hero.y - 22, "格擋 " + absorbed, "#93c5fd", 13);
+    }
+    if (hero.id === state.controlledId) state.shake = Math.max(state.shake, 7);
+
+    if (hero.hp <= 0) {
+      hero.alive = false;
+      hero.shield = 0;
+      spawnFloat(hero.x, hero.y - 28, "倒地！", "#ef4444", 17);
+      spawnParticles(hero.x, hero.y, "#ef4444", 18, 140, 5, 0.6);
+      if (hero.id === state.controlledId) {
+        const aliveOther = state.heroes.find(h => h.alive);
+        if (aliveOther) {
+          state.controlledId = aliveOther.id;
+          showBanner(hero.def.name + "倒地！已切換至 " + aliveOther.def.name + "（牧師 E 聖域可復活）", 2.8);
+        }
+      }
+      if (state.heroes.every(h => !h.alive)) endBattle(false);
+    }
+  }
+
+  function healHero(healer, target, amount, canRevive = false) {
+    if (!target.alive) {
+      if (!canRevive) return;
+      target.alive = true;
+      target.hp = Math.round(target.maxHp * 0.45);
+      healer.stats.healing += target.hp;
+      spawnFloat(target.x, target.y - 30, "✨ 復活 +" + target.hp, "#fde047", 17);
+      spawnParticles(target.x, target.y, "#fde047", 20, 140, 5, 0.6);
+      return;
+    }
+    const missing = target.maxHp - target.hp;
+    if (missing <= 0) return;
+    const healed = Math.min(missing, Math.round(amount));
+    target.hp += healed;
+    healer.stats.healing += healed;
+    spawnFloat(target.x, target.y - 24, "+" + healed, "#4ade80", 14);
+    spawnParticles(target.x, target.y, "#4ade80", 6, 70, 3.5, 0.4);
+  }
+
+  function performAttack(hero, tx, ty) {
+    if (!hero.alive || hero.atkCd > 0) return;
+    const a = angleTo(hero.x, hero.y, tx, ty);
+    hero.aim = a;
+    hero.atkCd = hero.def.atkCd;
+    const d = state.dragon;
+
+    if (hero.id === "mage") {
+      Sound.bolt();
+      state.projectiles.push({
+        owner: hero, x: hero.x + Math.cos(a) * 18, y: hero.y + Math.sin(a) * 18,
+        vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, r: 8, dmg: 54, color: "#c084fc", life: 1.3
+      });
+    } else if (hero.id === "knight") {
+      Sound.slash();
+      state.zones.push({ kind: "slash", x: hero.x, y: hero.y, angle: a, r: 108, life: 0.18, maxLife: 0.18, color: "#60a5fa" });
+      if (dist(hero.x, hero.y, d.x, d.y) <= 108 + d.radius) {
+        const angToD = angleTo(hero.x, hero.y, d.x, d.y);
+        if (Math.abs(angleDiff(a, angToD)) <= 1.25) {
+          damageDragon(hero, 66 + Math.random() * 14, false);
+          spawnParticles(d.x - Math.cos(a) * 30, d.y - Math.sin(a) * 30, "#93c5fd", 8, 130, 4, 0.3);
+        }
+      }
+    } else if (hero.id === "archer") {
+      Sound.arrow();
+      const spread = (Math.random() - 0.5) * 0.06;
+      state.projectiles.push({
+        owner: hero, x: hero.x + Math.cos(a) * 18, y: hero.y + Math.sin(a) * 18,
+        vx: Math.cos(a + spread) * 720, vy: Math.sin(a + spread) * 720, r: 6, dmg: 44, color: "#34d399", life: 1.1
+      });
+    } else if (hero.id === "priest") {
+      Sound.bolt();
+      state.projectiles.push({
+        owner: hero, x: hero.x + Math.cos(a) * 18, y: hero.y + Math.sin(a) * 18,
+        vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 8, dmg: 38, color: "#fbbf24", life: 1.2
+      });
+    }
+  }
+
+  function performSkillQ(hero, tx, ty) {
+    if (!hero.alive || hero.qCd > 0) return;
+    const a = angleTo(hero.x, hero.y, tx, ty);
+    hero.aim = a;
+    hero.qCd = hero.def.qCd;
+    const d = state.dragon;
+
+    if (hero.id === "mage") {
+      Sound.boom();
+      state.projectiles.push({
+        owner: hero, x: hero.x + Math.cos(a) * 20, y: hero.y + Math.sin(a) * 20,
+        vx: Math.cos(a) * 440, vy: Math.sin(a) * 440, r: 15, dmg: 185, splash: 95, color: "#f97316", life: 1.5
+      });
+    } else if (hero.id === "knight") {
+      Sound.shield();
+      hero.guardTimer = 4.2;
+      hero.shield = Math.max(hero.shield, 180);
+      hero.shieldTimer = 4.5;
+      d.tauntTarget = hero.id;
+      d.tauntTimer = 5.0;
+      state.zones.push({ kind: "ring", x: hero.x, y: hero.y, r: 130, life: 0.45, maxLife: 0.45, color: "#3b82f6" });
+      spawnFloat(hero.x, hero.y - 30, "🛡️ 挑釁怒吼！", "#60a5fa", 16);
+      if (dist(hero.x, hero.y, d.x, d.y) <= 180 + d.radius) damageDragon(hero, 85, false);
+    } else if (hero.id === "archer") {
+      Sound.arrow();
+      state.projectiles.push({
+        owner: hero, x: hero.x + Math.cos(a) * 20, y: hero.y + Math.sin(a) * 20,
+        vx: Math.cos(a) * 960, vy: Math.sin(a) * 960, r: 9, dmg: 225, crit: true, color: "#fde047", life: 1.1
+      });
+      spawnParticles(hero.x, hero.y, "#34d399", 10, 120, 4, 0.3);
+    } else if (hero.id === "priest") {
+      Sound.heal();
+      state.zones.push({ kind: "healRing", x: hero.x, y: hero.y, r: 240, life: 0.55, maxLife: 0.55, color: "#4ade80" });
+      const targets = state.heroes.filter(h => h.alive).sort((u, v) => (u.hp / u.maxHp) - (v.hp / v.maxHp));
+      targets.forEach((t, idx) => {
+        if (dist(hero.x, hero.y, t.x, t.y) <= 270 || idx === 0) healHero(hero, t, idx === 0 ? 155 : 95, false);
+      });
+    }
+  }
+
+  function performSkillE(hero, tx, ty) {
+    if (!hero.alive || hero.eCd > 0) return;
+    hero.eCd = hero.def.eCd;
+
+    if (hero.id === "mage") {
+      Sound.boom();
+      const cx = clamp(tx, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40);
+      const cy = clamp(ty, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40);
+      state.zones.push({ kind: "meteorStorm", owner: hero, x: cx, y: cy, r: 155, life: 2.6, maxLife: 2.6, tick: 0.05, color: "#a855f7" });
+      spawnFloat(hero.x, hero.y - 30, "☄️ 星隕風暴！", "#d8b4fe", 17);
+    } else if (hero.id === "knight") {
+      Sound.shield();
+      state.heroes.forEach(h => {
+        if (h.alive) {
+          h.shield = Math.max(h.shield, 220);
+          h.shieldTimer = 6.0;
+          spawnParticles(h.x, h.y, "#60a5fa", 12, 110, 4.5, 0.5);
+        }
+      });
+      state.zones.push({ kind: "ring", x: hero.x, y: hero.y, r: 260, life: 0.6, maxLife: 0.6, color: "#60a5fa" });
+      spawnFloat(hero.x, hero.y - 30, "🔰 聖光壁壘！全隊護盾", "#93c5fd", 17);
+    } else if (hero.id === "archer") {
+      Sound.arrow();
+      const cx = clamp(tx, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40);
+      const cy = clamp(ty, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40);
+      state.zones.push({ kind: "arrowRain", owner: hero, x: cx, y: cy, r: 150, life: 2.4, maxLife: 2.4, tick: 0.05, color: "#10b981" });
+      spawnFloat(hero.x, hero.y - 30, "🌧️ 萬箭齊發！", "#6ee7b7", 17);
+    } else if (hero.id === "priest") {
+      Sound.heal();
+      state.zones.push({ kind: "sanctuary", owner: hero, x: hero.x, y: hero.y, r: 230, life: 4.5, maxLife: 4.5, tick: 0.1, color: "#fbbf24" });
+      state.heroes.forEach(h => {
+        if (!h.alive) healHero(hero, h, 0, true);
+        else healHero(hero, h, 95, false);
+      });
+      spawnFloat(hero.x, hero.y - 30, "✝️ 聖域降臨！", "#fde047", 18);
+    }
+  }
+
+  function performDodge(hero, moveX, moveY) {
+    if (!hero.alive || hero.spCd > 0) return;
+    hero.spCd = hero.def.spCd;
+    hero.invuln = 0.42;
+    Sound.dodge();
+
+    let dirX = moveX, dirY = moveY;
+    if (Math.hypot(dirX, dirY) < 0.1) {
+      if (hero.id === "archer") {
+        const a = angleTo(state.dragon.x, state.dragon.y, hero.x, hero.y);
+        dirX = Math.cos(a); dirY = Math.sin(a);
+      } else {
+        dirX = Math.cos(hero.aim); dirY = Math.sin(hero.aim);
+      }
+    } else {
+      const len = Math.hypot(dirX, dirY);
+      dirX /= len; dirY /= len;
+    }
+
+    const dashDist = hero.id === "mage" ? 155 : 130;
+    spawnParticles(hero.x, hero.y, hero.def.color, 12, 120, 4.5, 0.35);
+    hero.x = clamp(hero.x + dirX * dashDist, ARENA_PAD, WORLD_W - ARENA_PAD);
+    hero.y = clamp(hero.y + dirY * dashDist, ARENA_PAD, WORLD_H - ARENA_PAD);
+    spawnParticles(hero.x, hero.y, hero.def.accent, 10, 100, 4, 0.35);
+
+    if (hero.id === "knight" && dist(hero.x, hero.y, state.dragon.x, state.dragon.y) <= 95 + state.dragon.radius) {
+      damageDragon(hero, 75, false);
+    }
+  }
+
+  function isPointInDanger(px, py) {
+    for (const t of state.telegraphs) {
+      if (t.type === "circle" && dist(px, py, t.x, t.y) < t.r + 18) return t;
+      if (t.type === "ring") {
+        const dd = dist(px, py, t.x, t.y);
+        if (dd >= t.innerR - 14 && dd <= t.r + 16) return t;
+      }
+      if (t.type === "cone") {
+        const dd = dist(px, py, t.x, t.y);
+        if (dd <= t.r + 18) {
+          const a = angleTo(t.x, t.y, px, py);
+          if (Math.abs(angleDiff(t.angle, a)) <= t.halfAngle + 0.12) return t;
+        }
+      }
+      if (t.type === "lane") {
+        const dx = px - t.x, dy = py - t.y;
+        const proj = dx * Math.cos(t.angle) + dy * Math.sin(t.angle);
+        const perp = Math.abs(-dx * Math.sin(t.angle) + dy * Math.cos(t.angle));
+        if (proj >= -20 && proj <= t.len + 20 && perp <= t.halfW + 18) return t;
+      }
+    }
+    return null;
+  }
+
+  function updateHeroAI(hero, dt) {
+    const d = state.dragon;
+    let mx = 0, my = 0;
+
+    const danger = isPointInDanger(hero.x, hero.y);
+    if (danger) {
+      if (danger.type === "circle") {
+        const a = angleTo(danger.x, danger.y, hero.x, hero.y);
+        mx = Math.cos(a); my = Math.sin(a);
+      } else if (danger.type === "ring") {
+        const a = angleTo(danger.x, danger.y, hero.x, hero.y);
+        const dd = dist(hero.x, hero.y, danger.x, danger.y);
+        const dir = dd < (danger.innerR + danger.r) * 0.5 ? -1 : 1;
+        mx = Math.cos(a) * dir; my = Math.sin(a) * dir;
+      } else if (danger.type === "cone" || danger.type === "lane") {
+        const perpA = danger.angle + (hero.aiStrafeDir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        mx = Math.cos(perpA); my = Math.sin(perpA);
+      }
+      if (danger.timer < 0.45 && hero.spCd <= 0) performDodge(hero, mx, my);
+    } else {
+      const distD = dist(hero.x, hero.y, d.x, d.y);
+      const angToD = angleTo(hero.x, hero.y, d.x, d.y);
+      hero.aiStrafeTimer -= dt;
+      if (hero.aiStrafeTimer <= 0) {
+        hero.aiStrafeTimer = 1.6 + Math.random() * 2.0;
+        hero.aiStrafeDir *= -1;
+      }
+
+      if (hero.id === "knight") {
+        const ideal = d.radius + 46;
+        if (distD > ideal + 16) { mx = Math.cos(angToD); my = Math.sin(angToD); }
+        else if (distD < ideal - 18) { mx = -Math.cos(angToD) * 0.5; my = -Math.sin(angToD) * 0.5; }
+        else { mx = Math.cos(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.45; my = Math.sin(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.45; }
+      } else if (hero.id === "priest") {
+        const wounded = state.heroes.filter(h => h.alive).sort((u, v) => (u.hp / u.maxHp) - (v.hp / v.maxHp))[0];
+        if (wounded && wounded.id !== hero.id && wounded.hp / wounded.maxHp < 0.75 && dist(hero.x, hero.y, wounded.x, wounded.y) > 190) {
+          const aW = angleTo(hero.x, hero.y, wounded.x, wounded.y);
+          mx = Math.cos(aW); my = Math.sin(aW);
+        } else if (distD < 220) { mx = -Math.cos(angToD); my = -Math.sin(angToD); }
+        else if (distD > 310) { mx = Math.cos(angToD); my = Math.sin(angToD); }
+        else { mx = Math.cos(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.65; my = Math.sin(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.65; }
+      } else {
+        const minR = hero.id === "archer" ? 260 : 230;
+        const maxR = hero.id === "archer" ? 355 : 320;
+        if (distD < minR) { mx = -Math.cos(angToD); my = -Math.sin(angToD); }
+        else if (distD > maxR) { mx = Math.cos(angToD); my = Math.sin(angToD); }
+        else { mx = Math.cos(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.75; my = Math.sin(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.75; }
+      }
+    }
+
+    for (const other of state.heroes) {
+      if (other === hero || !other.alive) continue;
+      const dd = dist(hero.x, hero.y, other.x, other.y);
+      if (dd < 46 && dd > 0.1) {
+        mx += (hero.x - other.x) / dd * 0.7;
+        my += (hero.y - other.y) / dd * 0.7;
+      }
+    }
+
+    const len = Math.hypot(mx, my);
+    if (len > 0.05) {
+      hero.x = clamp(hero.x + (mx / len) * hero.def.speed * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
+      hero.y = clamp(hero.y + (my / len) * hero.def.speed * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
+    }
+
+    const distD = dist(hero.x, hero.y, d.x, d.y);
+    if (hero.id === "knight") {
+      if (hero.qCd <= 0 && distD < 210) performSkillQ(hero, d.x, d.y);
+      const anyLow = state.heroes.some(h => h.alive && h.hp / h.maxHp < 0.72);
+      if (hero.eCd <= 0 && (anyLow || d.phase === 2)) performSkillE(hero, d.x, d.y);
+      if (distD <= 105 + d.radius) performAttack(hero, d.x, d.y);
+    } else if (hero.id === "priest") {
+      const deadAlly = state.heroes.some(h => !h.alive);
+      const woundedCount = state.heroes.filter(h => h.alive && h.hp / h.maxHp < 0.72).length;
+      const lowest = state.heroes.filter(h => h.alive).sort((u, v) => (u.hp / u.maxHp) - (v.hp / v.maxHp))[0];
+      if (hero.eCd <= 0 && (deadAlly || woundedCount >= 2)) performSkillE(hero, hero.x, hero.y);
+      else if (hero.qCd <= 0 && lowest && lowest.hp / lowest.maxHp < 0.8) performSkillQ(hero, lowest.x, lowest.y);
+      else if (distD <= hero.def.range + d.radius) performAttack(hero, d.x, d.y);
+    } else {
+      if (hero.eCd <= 0 && distD <= hero.def.range + 90) performSkillE(hero, d.x, d.y);
+      else if (hero.qCd <= 0 && distD <= hero.def.range + 60) performSkillQ(hero, d.x, d.y);
+      else if (distD <= hero.def.range + d.radius) performAttack(hero, d.x, d.y);
+    }
+  }
+
+  function pickDragonTarget() {
+    const d = state.dragon;
+    if (d.tauntTimer > 0 && d.tauntTarget) {
+      const t = state.heroes.find(h => h.id === d.tauntTarget && h.alive);
+      if (t) return t;
+    }
+    const alive = state.heroes.filter(h => h.alive);
+    if (!alive.length) return null;
+    alive.sort((a, b) => {
+      const da = dist(d.x, d.y, a.x, a.y) - (a.id === "knight" ? 90 : 0);
+      const db = dist(d.x, d.y, b.x, b.y) - (b.id === "knight" ? 90 : 0);
+      return da - db;
+    });
+    return alive[0];
+  }
+
+  function updateDragon(dt) {
+    const d = state.dragon;
+    d.wingPhase += dt * (d.phase === 2 ? 6.8 : 4.5);
+    d.breathPhase += dt * 3.0;
+    d.tailPhase += dt * (d.phase === 2 ? 4.4 : 2.8);
+    if (d.flash > 0) d.flash -= dt;
+    if (d.jawOpen > 0) d.jawOpen = Math.max(0, d.jawOpen - dt * 1.8);
+    if (d.tauntTimer > 0) d.tauntTimer -= dt;
+
+    const target = pickDragonTarget();
+    if (!target) return;
+
+    if (d.charging) {
+      d.charging.t -= dt;
+      d.x = clamp(d.x + Math.cos(d.charging.angle) * d.charging.speed * dt, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40);
+      d.y = clamp(d.y + Math.sin(d.charging.angle) * d.charging.speed * dt, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40);
+      spawnParticles(d.x, d.y, d.bp.archetype.accent, 2, 90, 5, 0.3);
+      for (const h of state.heroes) {
+        if (h.alive && dist(d.x, d.y, h.x, h.y) < d.radius + 24 && !d.charging.hit.has(h.id)) {
+          d.charging.hit.add(h.id);
+          damageHero(h, d.phase === 2 ? 125 : 95, d.bp.archetype.breath);
+        }
+      }
+      if (d.charging.t <= 0) d.charging = null;
+      return;
+    }
+
+    const desiredAngle = angleTo(d.x, d.y, target.x, target.y);
+    d.angle += clamp(angleDiff(d.angle, desiredAngle), -2.1 * dt, 2.1 * dt);
+
+    if (d.busyTimer > 0) { d.busyTimer -= dt; return; }
+
+    const dd = dist(d.x, d.y, target.x, target.y);
+    if (dd > 155) {
+      const sp = d.phase === 2 ? 105 : 78;
+      d.x = clamp(d.x + Math.cos(d.angle) * sp * dt, ARENA_PAD + 50, WORLD_W - ARENA_PAD - 50);
+      d.y = clamp(d.y + Math.sin(d.angle) * sp * dt, ARENA_PAD + 50, WORLD_H - ARENA_PAD - 50);
+    }
+
+    d.attackCd -= dt;
+    if (d.attackCd <= 0) {
+      const p2 = d.phase === 2;
+      const roll = Math.random();
+      const col = d.bp.archetype.breath;
+
+      if (roll < 0.30) {
+        d.jawOpen = 1; d.busyTimer = 1.15; d.attackCd = p2 ? 2.2 : 3.0;
+        const a = angleTo(d.x, d.y, target.x, target.y);
+        d.angle = a;
+        state.telegraphs.push({
+          type: "cone", x: d.x, y: d.y, angle: a, r: p2 ? 345 : 300, halfAngle: 0.44,
+          timer: p2 ? 1.05 : 1.3, maxTimer: p2 ? 1.05 : 1.3, damage: p2 ? 130 : 95, color: col
+        });
+      } else if (roll < 0.60) {
+        d.jawOpen = 0.8; d.busyTimer = 0.7; d.attackCd = p2 ? 2.3 : 3.1;
+        const alive = state.heroes.filter(h => h.alive);
+        const count = p2 ? Math.min(4, alive.length + 1) : Math.min(3, alive.length);
+        for (let i = 0; i < count; i++) {
+          const h = alive[i % alive.length];
+          const ox = i >= alive.length ? (Math.random() - 0.5) * 180 : (Math.random() - 0.5) * 50;
+          const oy = i >= alive.length ? (Math.random() - 0.5) * 180 : (Math.random() - 0.5) * 50;
+          state.telegraphs.push({
+            type: "circle",
+            x: clamp(h.x + ox, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40),
+            y: clamp(h.y + oy, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40),
+            r: p2 ? 78 : 68, timer: p2 ? 1.15 : 1.38, maxTimer: p2 ? 1.15 : 1.38, damage: p2 ? 115 : 85, color: col
+          });
+        }
+      } else if (roll < 0.82) {
+        d.jawOpen = 0.9; d.busyTimer = 0.9; d.attackCd = p2 ? 2.4 : 3.2;
+        state.telegraphs.push({
+          type: "ring", x: d.x, y: d.y, r: p2 ? 295 : 255, innerR: 88,
+          timer: p2 ? 1.1 : 1.35, maxTimer: p2 ? 1.1 : 1.35, damage: p2 ? 115 : 85, color: d.bp.archetype.accent
+        });
+      } else {
+        d.jawOpen = 1; d.busyTimer = 1.1; d.attackCd = p2 ? 2.5 : 3.3;
+        const a = angleTo(d.x, d.y, target.x, target.y);
+        d.angle = a;
+        state.telegraphs.push({
+          type: "lane", x: d.x, y: d.y, angle: a, len: 390, halfW: 54,
+          timer: p2 ? 0.95 : 1.2, maxTimer: p2 ? 0.95 : 1.2, damage: p2 ? 125 : 95, color: col, isCharge: true
+        });
+      }
+    }
+  }
+
+  function update(dt) {
+    if (!state || !state.running) return;
+    state.elapsed += dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+    if (state.bannerTimer > 0) {
+      state.bannerTimer -= dt;
+      if (state.bannerTimer <= 0) document.getElementById("bossBanner").classList.remove("show");
+    }
+
+    const controlled = state.heroes.find(h => h.id === state.controlledId) || state.heroes[0];
+    for (const h of state.heroes) {
+      if (h.atkCd > 0) h.atkCd = Math.max(0, h.atkCd - dt);
+      if (h.qCd > 0) h.qCd = Math.max(0, h.qCd - dt);
+      if (h.eCd > 0) h.eCd = Math.max(0, h.eCd - dt);
+      if (h.spCd > 0) h.spCd = Math.max(0, h.spCd - dt);
+      if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
+      if (h.guardTimer > 0) h.guardTimer = Math.max(0, h.guardTimer - dt);
+      if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
+      if (h.shieldTimer > 0) {
+        h.shieldTimer -= dt;
+        if (h.shieldTimer <= 0) h.shield = 0;
+      }
+      if (!h.alive) continue;
+
+      if (h === controlled) {
+        let mx = 0, my = 0;
+        if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+        if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+        if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+        if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+        if (joy.active) { mx += joy.dx; my += joy.dy; }
+        const len = Math.hypot(mx, my);
+        if (len > 0.05) {
+          h.x = clamp(h.x + (mx / len) * h.def.speed * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
+          h.y = clamp(h.y + (my / len) * h.def.speed * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
+        }
+        if (joy.active || touchAttackHeld) h.aim = angleTo(h.x, h.y, state.dragon.x, state.dragon.y);
+        else h.aim = angleTo(h.x, h.y, mouse.worldX, mouse.worldY);
+        if (mouse.down || touchAttackHeld) {
+          performAttack(h, touchAttackHeld ? state.dragon.x : mouse.worldX, touchAttackHeld ? state.dragon.y : mouse.worldY);
+        }
+      } else {
+        updateHeroAI(h, dt);
+      }
+    }
+
+    updateDragon(dt);
+
+    const d = state.dragon;
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const p = state.projectiles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.life <= 0 || p.x < 0 || p.x > WORLD_W || p.y < 0 || p.y > WORLD_H) {
+        state.projectiles.splice(i, 1);
+        continue;
+      }
+      if (dist(p.x, p.y, d.x, d.y) <= p.r + d.radius) {
+        damageDragon(p.owner, p.dmg, !!p.crit, p.x, p.y);
+        spawnParticles(p.x, p.y, p.color, p.splash ? 20 : 8, p.splash ? 180 : 110, p.splash ? 6 : 4, 0.4);
+        if (p.splash) {
+          state.zones.push({ kind: "ring", x: p.x, y: p.y, r: p.splash, life: 0.3, maxLife: 0.3, color: "#f97316" });
+          state.shake = Math.max(state.shake, 5);
+        }
+        state.projectiles.splice(i, 1);
+      }
+    }
+
+    for (let i = state.telegraphs.length - 1; i >= 0; i--) {
+      const t = state.telegraphs[i];
+      t.timer -= dt;
+      if (t.timer <= 0) {
+        if (t.type === "lane" && t.isCharge) {
+          Sound.roar();
+          d.charging = { angle: t.angle, speed: 680, t: t.len / 680, hit: new Set() };
+        } else {
+          Sound.boom();
+          state.shake = Math.max(state.shake, 6);
+          if (t.type === "circle") {
+            spawnParticles(t.x, t.y, t.color, 18, 170, 5.5, 0.5);
+            state.heroes.forEach(h => { if (h.alive && dist(h.x, h.y, t.x, t.y) <= t.r + 14) damageHero(h, t.damage, t.color); });
+          } else if (t.type === "ring") {
+            spawnParticles(t.x, t.y, t.color, 26, 220, 6, 0.55);
+            state.heroes.forEach(h => {
+              const dd = dist(h.x, h.y, t.x, t.y);
+              if (h.alive && dd >= t.innerR - 12 && dd <= t.r + 14) damageHero(h, t.damage, t.color);
+            });
+          } else if (t.type === "cone") {
+            for (let k = 0; k < 28; k++) {
+              const a = t.angle + (Math.random() - 0.5) * t.halfAngle * 2;
+              const rr = 45 + Math.random() * t.r;
+              spawnParticles(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr, t.color, 1, 90, 6.5, 0.45);
+            }
+            state.heroes.forEach(h => {
+              if (!h.alive) return;
+              const dd = dist(h.x, h.y, t.x, t.y);
+              const a = angleTo(t.x, t.y, h.x, h.y);
+              if (dd <= t.r + 14 && Math.abs(angleDiff(t.angle, a)) <= t.halfAngle + 0.06) damageHero(h, t.damage, t.color);
+            });
+          }
+        }
+        state.telegraphs.splice(i, 1);
+      }
+    }
+
+    for (let i = state.zones.length - 1; i >= 0; i--) {
+      const z = state.zones[i];
+      z.life -= dt;
+      if (z.kind === "meteorStorm" || z.kind === "arrowRain") {
+        z.tick -= dt;
+        if (z.tick <= 0) {
+          z.tick = z.kind === "meteorStorm" ? 0.36 : 0.24;
+          const rx = z.x + (Math.random() - 0.5) * z.r * 1.4;
+          const ry = z.y + (Math.random() - 0.5) * z.r * 1.4;
+          spawnParticles(rx, ry, z.color, z.kind === "meteorStorm" ? 12 : 6, 130, z.kind === "meteorStorm" ? 6 : 3.5, 0.4);
+          if (dist(z.x, z.y, d.x, d.y) <= z.r + d.radius) {
+            damageDragon(z.owner, z.kind === "meteorStorm" ? 95 : 58, z.kind === "meteorStorm", rx, ry);
+          }
+        }
+      } else if (z.kind === "sanctuary") {
+        z.tick -= dt;
+        if (z.tick <= 0) {
+          z.tick = 0.65;
+          state.heroes.forEach(h => { if (h.alive && dist(h.x, h.y, z.x, z.y) <= z.r) healHero(z.owner, h, 42, false); });
+        }
+      }
+      if (z.life <= 0) state.zones.splice(i, 1);
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vx *= 0.94; pt.vy *= 0.94; pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.floats.length - 1; i >= 0; i--) {
+      const f = state.floats[i];
+      f.y += f.vy * dt; f.life -= dt;
+      if (f.life <= 0) state.floats.splice(i, 1);
+    }
+
+    const targetCamX = controlled.x * 0.65 + d.x * 0.35;
+    const targetCamY = controlled.y * 0.65 + d.y * 0.35;
+    state.camX += (targetCamX - state.camX) * Math.min(1, dt * 6);
+    state.camY += (targetCamY - state.camY) * Math.min(1, dt * 6);
+    mouse.worldX = mouse.x - viewW / 2 + state.camX;
+    mouse.worldY = mouse.y - viewH / 2 + state.camY;
+  }
+
+  function drawDragon(d) {
+    const arch = d.bp.archetype;
+    const sc = d.bp.scale;
+    const flap = Math.sin(d.wingPhase);
+    const breathe = 1 + Math.sin(d.breathPhase) * 0.035;
+
+    ctx.save();
+    ctx.translate(d.x, d.y);
+
+    const auraR = (d.phase === 2 ? 128 : 96) * sc;
+    const grad = ctx.createRadialGradient(0, 0, 14, 0, 0, auraR);
+    grad.addColorStop(0, arch.aura);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(0, 0, auraR, 0, Math.PI * 2); ctx.fill();
+
+    ctx.rotate(d.angle);
+    ctx.scale(sc, sc);
+
+    ctx.save();
+    let tx = -42, ty = 0;
+    ctx.strokeStyle = d.flash > 0 ? "#ffffff" : arch.body;
+    ctx.lineCap = "round";
+    for (let s = 1; s <= 5; s++) {
+      const nx = -42 - s * 18;
+      const ny = Math.sin(d.tailPhase + s * 0.7) * (6 + s * 3.5);
+      ctx.lineWidth = Math.max(5, 18 - s * 2.6);
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(nx, ny); ctx.stroke();
+      tx = nx; ty = ny;
+    }
+    ctx.fillStyle = arch.accent;
+    if (d.bp.tail.id === "flame") {
+      ctx.beginPath(); ctx.arc(tx - 6, ty, 11 + Math.sin(d.wingPhase * 2) * 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath(); ctx.arc(tx - 4, ty, 5.5, 0, Math.PI * 2); ctx.fill();
+    } else if (d.bp.tail.id === "ice") {
+      ctx.beginPath(); ctx.moveTo(tx - 20, ty); ctx.lineTo(tx - 4, ty - 11); ctx.lineTo(tx + 4, ty); ctx.lineTo(tx - 4, ty + 11); ctx.closePath(); ctx.fill();
+    } else if (d.bp.tail.id === "orb") {
+      ctx.strokeStyle = "#fef08a"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(tx - 8, ty, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(tx - 24, ty); ctx.lineTo(tx, ty - 8); ctx.lineTo(tx - 5, ty); ctx.lineTo(tx, ty + 8); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(1, side);
+      const wingSpread = 86 + flap * 16;
+      const wingSweep = -12 + flap * 14;
+      ctx.fillStyle = d.flash > 0 ? "#ffffff" : arch.wing;
+      ctx.strokeStyle = arch.accent;
+      ctx.lineWidth = 2.5;
+
+      if (d.bp.wing.id === "bat") {
+        ctx.beginPath();
+        ctx.moveTo(10, 16);
+        ctx.quadraticCurveTo(26, wingSpread * 0.65, wingSweep + 10, wingSpread);
+        ctx.quadraticCurveTo(-18, wingSpread * 0.72, -32, wingSpread * 0.85);
+        ctx.quadraticCurveTo(-40, wingSpread * 0.45, -36, 18);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (d.bp.wing.id === "feathered") {
+        ctx.beginPath();
+        ctx.moveTo(14, 16);
+        ctx.quadraticCurveTo(34, wingSpread * 0.6, wingSweep + 16, wingSpread * 0.96);
+        for (let f = 0; f < 4; f++) {
+          const fx = wingSweep + 8 - f * 14;
+          const fy = wingSpread * (0.9 - f * 0.12);
+          ctx.lineTo(fx - 7, fy - 12); ctx.lineTo(fx - 12, fy);
+        }
+        ctx.lineTo(-34, 18); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (d.bp.wing.id === "crystal") {
+        ctx.beginPath();
+        ctx.moveTo(12, 16); ctx.lineTo(28, wingSpread * 0.55); ctx.lineTo(wingSweep + 18, wingSpread);
+        ctx.lineTo(-10, wingSpread * 0.72); ctx.lineTo(-26, wingSpread * 0.9); ctx.lineTo(-38, 18);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(10, 16); ctx.lineTo(wingSweep + 12, wingSpread); ctx.lineTo(-32, 18);
+        ctx.fillStyle = "rgba(226,232,240,0.16)"; ctx.fill();
+        ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(8, 16); ctx.lineTo(wingSweep + 14, wingSpread);
+        ctx.moveTo(2, 18); ctx.lineTo(wingSweep - 8, wingSpread * 0.88);
+        ctx.moveTo(-10, 18); ctx.lineTo(-28, wingSpread * 0.72);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.scale(breathe, breathe);
+    ctx.fillStyle = d.flash > 0 ? "#ffffff" : arch.body;
+    ctx.beginPath(); ctx.ellipse(-6, 0, 46, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = arch.belly;
+    ctx.beginPath(); ctx.ellipse(-2, 0, 30, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = arch.accent;
+    for (let s = 0; s < d.bp.spineCount; s++) {
+      const sx = -36 + s * (56 / Math.max(1, d.bp.spineCount - 1));
+      ctx.beginPath(); ctx.moveTo(sx - 5, 0); ctx.lineTo(sx, -8); ctx.lineTo(sx + 5, 0); ctx.lineTo(sx, 8); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(42, 0);
+    if (d.jawOpen > 0.05) {
+      ctx.fillStyle = arch.breath;
+      ctx.beginPath(); ctx.ellipse(18, 0, 14 * d.jawOpen, 10 * d.jawOpen, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = d.flash > 0 ? "#ffffff" : arch.body;
+    ctx.beginPath();
+    ctx.moveTo(-14, -18); ctx.lineTo(28 + d.jawOpen * 5, -10); ctx.lineTo(34 + d.jawOpen * 6, 0);
+    ctx.lineTo(28 + d.jawOpen * 5, 10); ctx.lineTo(-14, 18); ctx.closePath(); ctx.fill();
+
+    ctx.strokeStyle = arch.accent; ctx.fillStyle = arch.belly; ctx.lineWidth = 3;
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.scale(1, side);
+      if (d.bp.horn.id === "curved") {
+        ctx.beginPath(); ctx.moveTo(-4, 12); ctx.quadraticCurveTo(-22, 28, -36, 18); ctx.stroke();
+      } else if (d.bp.horn.id === "crown") {
+        ctx.beginPath(); ctx.moveTo(-4, 10); ctx.lineTo(-18, 26); ctx.lineTo(-8, 16); ctx.lineTo(-28, 22); ctx.stroke();
+      } else if (d.bp.horn.id === "forked") {
+        ctx.beginPath(); ctx.moveTo(-4, 12); ctx.lineTo(-20, 24);
+        ctx.moveTo(-14, 19); ctx.lineTo(-28, 30); ctx.moveTo(-14, 19); ctx.lineTo(-30, 16); ctx.stroke();
+      } else {
+        ctx.beginPath(); ctx.moveTo(-2, 11); ctx.lineTo(-22, 28); ctx.lineTo(-14, 11); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.fillStyle = arch.eye;
+    ctx.shadowColor = arch.eye;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.ellipse(8, -9, 5, 3, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(8, 9, 5, 3, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawHero(h) {
+    const isCtrl = h.id === state.controlledId;
+    ctx.save();
+    ctx.translate(h.x, h.y);
+
+    if (!h.alive) {
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = "#475569";
+      ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("☠️ 倒地", 0, -24);
+      ctx.restore();
+      return;
+    }
+
+    if (isCtrl) {
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, 26 + Math.sin(state.elapsed * 6) * 2, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    if (h.shield > 0) {
+      ctx.strokeStyle = "rgba(96, 165, 250, 0.85)";
+      ctx.fillStyle = "rgba(59, 130, 246, 0.18)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    ctx.fillStyle = h.flash > 0 ? "#ffffff" : h.def.color;
+    ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 2.5; ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(h.aim);
+    ctx.fillStyle = h.def.accent;
+    if (h.id === "knight") {
+      ctx.fillRect(14, -3, 18, 6);
+      ctx.fillStyle = "#93c5fd";
+      ctx.fillRect(12, -11, 5, 22);
+    } else if (h.id === "archer") {
+      ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(12, 0, 12, -1.1, 1.1); ctx.stroke();
+    } else if (h.id === "mage") {
+      ctx.strokeStyle = "#e9d5ff"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(26, 0); ctx.stroke();
+      ctx.fillStyle = "#c084fc";
+      ctx.beginPath(); ctx.arc(28, 0, 5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.strokeStyle = "#fde047"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(25, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(21, -5); ctx.lineTo(21, 5); ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = isCtrl ? "#fde047" : "#e2e8f0";
+    ctx.fillText((isCtrl ? "★ " : "") + h.def.name, 0, -30);
+
+    const bw = 42, bh = 5;
+    ctx.fillStyle = "rgba(15,23,42,0.85)";
+    ctx.fillRect(-bw / 2, -25, bw, bh);
+    ctx.fillStyle = h.hp / h.maxHp < 0.35 ? "#ef4444" : "#22c55e";
+    ctx.fillRect(-bw / 2, -25, bw * (h.hp / h.maxHp), bh);
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, viewW, viewH);
+    if (!state) {
+      const bg = ctx.createRadialGradient(viewW / 2, viewH / 2, 40, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.7);
+      bg.addColorStop(0, "#1e1b4b");
+      bg.addColorStop(1, "#090d16");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, viewW, viewH);
+      return;
+    }
+
+    const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+    const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+
+    ctx.save();
+    ctx.translate(viewW / 2 - state.camX + shakeX, viewH / 2 - state.camY + shakeY);
+
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.07)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= WORLD_W; x += 70) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_H); ctx.stroke(); }
+    for (let y = 0; y <= WORLD_H; y += 70) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_W, y); ctx.stroke(); }
+
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.14)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(WORLD_W / 2, WORLD_H / 2, 240, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.35)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(ARENA_PAD - 18, ARENA_PAD - 18, WORLD_W - (ARENA_PAD - 18) * 2, WORLD_H - (ARENA_PAD - 18) * 2);
+
+    for (const z of state.zones) {
+      const alpha = clamp(z.life / z.maxLife, 0, 1);
+      ctx.save();
+      if (z.kind === "slash") {
+        ctx.translate(z.x, z.y); ctx.rotate(z.angle);
+        ctx.strokeStyle = z.color; ctx.globalAlpha = alpha; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.arc(0, 0, z.r * 0.85, -1.1, 1.1); ctx.stroke();
+      } else if (z.kind === "ring" || z.kind === "healRing") {
+        ctx.strokeStyle = z.color; ctx.globalAlpha = alpha; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r * (1.15 - alpha * 0.4), 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.fillStyle = z.color; ctx.globalAlpha = 0.16 * Math.min(1, z.life * 2);
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = z.color; ctx.globalAlpha = 0.65 * Math.min(1, z.life * 2);
+        ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const t of state.telegraphs) {
+      const prog = 1 - t.timer / t.maxTimer;
+      ctx.save();
+      ctx.strokeStyle = "#ef4444";
+      ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+      ctx.lineWidth = 2.5;
+
+      if (t.type === "circle") {
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(239, 68, 68, 0.38)";
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.r * prog, 0, Math.PI * 2); ctx.fill();
+      } else if (t.type === "ring") {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+        ctx.arc(t.x, t.y, t.innerR, 0, Math.PI * 2, true);
+        ctx.fill();
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.innerR, 0, Math.PI * 2); ctx.stroke();
+        const curR = t.innerR + (t.r - t.innerR) * prog;
+        ctx.strokeStyle = t.color; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(t.x, t.y, curR, 0, Math.PI * 2); ctx.stroke();
+      } else if (t.type === "cone") {
+        ctx.beginPath();
+        ctx.moveTo(t.x, t.y);
+        ctx.arc(t.x, t.y, t.r, t.angle - t.halfAngle, t.angle + t.halfAngle);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(239, 68, 68, 0.38)";
+        ctx.beginPath();
+        ctx.moveTo(t.x, t.y);
+        ctx.arc(t.x, t.y, t.r * prog, t.angle - t.halfAngle, t.angle + t.halfAngle);
+        ctx.closePath(); ctx.fill();
+      } else if (t.type === "lane") {
+        ctx.translate(t.x, t.y); ctx.rotate(t.angle);
+        ctx.fillRect(0, -t.halfW, t.len, t.halfW * 2);
+        ctx.strokeRect(0, -t.halfW, t.len, t.halfW * 2);
+        ctx.fillStyle = "rgba(239, 68, 68, 0.38)";
+        ctx.fillRect(0, -t.halfW, t.len * prog, t.halfW * 2);
+      }
+      ctx.restore();
+    }
+
+    drawDragon(state.dragon);
+    for (const h of state.heroes) drawHero(h);
+
+    for (const p of state.projectiles) {
+      ctx.save();
+      ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    for (const pt of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    for (const f of state.floats) {
+      ctx.save();
+      ctx.globalAlpha = clamp(f.life / f.maxLife, 0, 1);
+      ctx.font = "800 " + f.size + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#000"; ctx.fillText(f.text, f.x + 1, f.y + 1);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function updateHUD() {
+    if (!state) return;
+    const d = state.dragon;
+    const hpPct = Math.max(0, (d.hp / d.maxHp) * 100);
+    document.getElementById("bossNameText").textContent = d.bp.fullName;
+    document.getElementById("bossTraitsText").textContent = d.bp.horn.label + " · " + d.bp.wing.label + " · " + d.bp.tail.label;
+    const badge = document.getElementById("bossPhaseBadge");
+    badge.textContent = d.phase === 2 ? "🔥 第二階段狂暴" : "第一階段";
+    badge.style.background = d.phase === 2 ? "rgba(239,68,68,0.35)" : "rgba(255,255,255,0.1)";
+    const fill = document.getElementById("bossHpFill");
+    fill.style.width = hpPct.toFixed(1) + "%";
+    fill.style.background = "linear-gradient(90deg, " + d.bp.archetype.body + ", " + d.bp.archetype.accent + ")";
+    document.getElementById("bossHpText").textContent = d.hp + " / " + d.maxHp;
+
+    state.heroes.forEach(h => {
+      const card = document.getElementById("heroCard_" + h.id);
+      if (!card) return;
+      card.classList.toggle("active", h.id === state.controlledId);
+      card.classList.toggle("dead", !h.alive);
+      card.querySelector(".hero-tag").textContent = h.id === state.controlledId ? "操控中" : (h.alive ? "AI" : "倒地");
+      card.querySelector(".hp-fill").style.width = ((h.hp / h.maxHp) * 100).toFixed(1) + "%";
+      card.querySelector(".sh-fill").style.width = Math.min(100, (h.shield / 220) * 100).toFixed(1) + "%";
+    });
+
+    const ctrl = state.heroes.find(h => h.id === state.controlledId);
+    if (ctrl) {
+      [
+        { id: "atk", icon: ctrl.def.atkIcon, name: ctrl.def.atkName, cd: ctrl.atkCd },
+        { id: "q", icon: ctrl.def.qIcon, name: ctrl.def.qName, cd: ctrl.qCd },
+        { id: "e", icon: ctrl.def.eIcon, name: ctrl.def.eName, cd: ctrl.eCd },
+        { id: "sp", icon: ctrl.def.spIcon, name: ctrl.def.spName, cd: ctrl.spCd }
+      ].forEach(s => {
+        const el = document.getElementById("skillSlot_" + s.id);
+        if (!el) return;
+        el.querySelector(".skill-icon").textContent = s.icon;
+        el.querySelector(".skill-name").textContent = s.name;
+        const cdEl = el.querySelector(".skill-cd");
+        if (s.cd > 0.05) { cdEl.textContent = s.cd.toFixed(1); cdEl.classList.remove("ready"); }
+        else { cdEl.classList.add("ready"); }
+      });
+    }
+  }
+
+  function buildPartyAndSkillDOM() {
+    const strip = document.getElementById("partyStrip");
+    strip.innerHTML = "";
+    CLASS_DEFS.forEach(def => {
+      const div = document.createElement("div");
+      div.className = "hero-card";
+      div.id = "heroCard_" + def.id;
+      div.innerHTML =
+        '<div class="hero-top">' +
+          '<span style="color:' + def.accent + '">' + def.name + '</span>' +
+          '<span class="hero-tag">AI</span>' +
+          '<span class="hero-key">' + def.key + '</span>' +
+        '</div>' +
+        '<div class="mini-bar"><div class="mini-bar-fill hp-fill" style="background:' + def.color + ';width:100%"></div></div>' +
+        '<div class="mini-bar shield-bar"><div class="mini-bar-fill sh-fill" style="background:#60a5fa;width:0%"></div></div>';
+      div.addEventListener("click", () => switchHero(def.id));
+      strip.appendChild(div);
+    });
+
+    const bar = document.getElementById("skillBar");
+    bar.innerHTML = "";
+    [
+      { id: "atk", key: "左鍵", fn: () => triggerControlled("atk") },
+      { id: "q", key: "Q", fn: () => triggerControlled("q") },
+      { id: "e", key: "E", fn: () => triggerControlled("e") },
+      { id: "sp", key: "Space", fn: () => triggerControlled("sp") }
+    ].forEach(s => {
+      const btn = document.createElement("button");
+      btn.className = "skill-slot";
+      btn.id = "skillSlot_" + s.id;
+      btn.innerHTML =
+        '<span class="skill-key">' + s.key + '</span>' +
+        '<span class="skill-icon"></span>' +
+        '<span class="skill-name"></span>' +
+        '<span class="skill-cd ready"></span>';
+      btn.addEventListener("click", s.fn);
+      bar.appendChild(btn);
+    });
+  }
+
+  function switchHero(id) {
+    if (!state || !state.running) return;
+    const target = state.heroes.find(h => h.id === id);
+    if (target && target.alive) {
+      state.controlledId = id;
+      spawnParticles(target.x, target.y, "#fbbf24", 10, 90, 4, 0.35);
+    }
+  }
+
+  function triggerControlled(action) {
+    if (!state || !state.running) return;
+    const h = state.heroes.find(x => x.id === state.controlledId);
+    if (!h || !h.alive) return;
+    const tx = joy.active ? state.dragon.x : mouse.worldX;
+    const ty = joy.active ? state.dragon.y : mouse.worldY;
+    if (action === "atk") performAttack(h, tx, ty);
+    else if (action === "q") performSkillQ(h, tx, ty);
+    else if (action === "e") performSkillE(h, tx, ty);
+    else if (action === "sp") {
+      let mx = 0, my = 0;
+      if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+      if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+      if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+      if (joy.active) { mx += joy.dx; my += joy.dy; }
+      performDodge(h, mx, my);
+    }
+  }
+
+  function renderStartMenu() {
+    const bp = pendingBlueprint;
+    document.getElementById("startDragonInfo").innerHTML =
+      '<span style="color:' + bp.archetype.accent + '">本次遭遇巨龍：</span>' +
+      '<strong>' + bp.fullName + '</strong>（HP ' + bp.maxHp + '）<br>' +
+      '<span style="color:#94a3b8">外觀特徵：' + bp.horn.label + ' · ' + bp.wing.label + ' · ' + bp.tail.label + ' ｜ ' + bp.archetype.flavor + '</span>';
+
+    const grid = document.getElementById("classGrid");
+    grid.innerHTML = "";
+    CLASS_DEFS.forEach(def => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "class-card" + (def.id === selectedStartClass ? " selected" : "");
+      card.innerHTML =
+        '<div class="class-head"><span class="class-dot" style="background:' + def.color + '"></span>' +
+        '<span class="class-name">' + def.name + '</span></div>' +
+        '<div class="class-role">' + def.role + '</div>' +
+        '<div class="class-skills">' + def.desc + '</div>';
+      card.addEventListener("click", () => {
+        selectedStartClass = def.id;
+        renderStartMenu();
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  function startBattle(usePending = true) {
+    const bp = usePending ? pendingBlueprint : generateDragonBlueprint();
+    pendingBlueprint = bp;
+    state = createBattle(selectedStartClass, bp);
+    document.getElementById("startOverlay").classList.add("hidden");
+    document.getElementById("endOverlay").classList.add("hidden");
+    document.getElementById("topHud").style.display = "flex";
+    document.getElementById("bottomHud").style.display = "flex";
+    document.getElementById("btnNewDragon").style.display = "inline-block";
+    buildPartyAndSkillDOM();
+    Sound.roar();
+    showBanner("🐉 " + bp.fullName + " 降臨！（" + bp.horn.label + " · " + bp.wing.label + " · " + bp.tail.label + "）", 3.2);
+  }
+
+  function endBattle(victory) {
+    state.running = false;
+    state.ended = true;
+    state.result = victory ? "victory" : "defeat";
+    if (victory) Sound.victory();
+    else Sound.defeat();
+
+    document.getElementById("endTitle").textContent = victory ? "🏆 討伐成功！" : "💀 全隊陣亡…";
+    document.getElementById("endSub").textContent =
+      (victory ? "成功擊敗 " : "惜敗於 ") + state.dragon.bp.fullName +
+      "（" + state.dragon.bp.horn.label + " · " + state.dragon.bp.wing.label + " · " + state.dragon.bp.tail.label + "）";
+    document.getElementById("endMeta").innerHTML =
+      "<span>⏱️ 戰鬥時間：<strong>" + state.elapsed.toFixed(1) + " 秒</strong></span>" +
+      "<span>🐉 巨龍剩餘血量：<strong>" + state.dragon.hp + " / " + state.dragon.maxHp + "</strong></span>";
+
+    const tbody = document.getElementById("endStatsBody");
+    tbody.innerHTML = "";
+    state.heroes.forEach(h => {
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        '<td><strong style="color:' + h.def.accent + '">' + h.def.name + '</strong></td>' +
+        '<td>' + h.stats.damage.toLocaleString() + '</td>' +
+        '<td>' + h.stats.taken.toLocaleString() + '</td>' +
+        '<td>' + h.stats.healing.toLocaleString() + '</td>' +
+        '<td>' + (h.alive ? "✅ 存活" : "☠️ 倒地") + '</td>';
+      tbody.appendChild(tr);
+    });
+    document.getElementById("endOverlay").classList.remove("hidden");
+  }
+
+  window.addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (!state || !state.running) return;
+    if (e.code === "Digit1") switchHero("mage");
+    else if (e.code === "Digit2") switchHero("knight");
+    else if (e.code === "Digit3") switchHero("archer");
+    else if (e.code === "Digit4") switchHero("priest");
+    else if (e.code === "KeyQ") triggerControlled("q");
+    else if (e.code === "KeyE") triggerControlled("e");
+    else if (e.code === "Space") { e.preventDefault(); triggerControlled("sp"); }
+  });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+  canvas.addEventListener("mousemove", e => {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left;
+    mouse.y = e.clientY - r.top;
+  });
+  canvas.addEventListener("mousedown", e => { if (e.button === 0) mouse.down = true; });
+  window.addEventListener("mouseup", () => { mouse.down = false; });
+
+  const joyBase = document.getElementById("joyBase");
+  const joyKnob = document.getElementById("joyKnob");
+  function updateJoy(clientX, clientY) {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.38;
+    let dx = clientX - cx, dy = clientY - cy;
+    const len = Math.hypot(dx, dy);
+    if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
+    joyKnob.style.transform = "translate(" + dx + "px, " + dy + "px)";
+    joy.dx = dx / maxR; joy.dy = dy / maxR;
+  }
+  joyBase.addEventListener("pointerdown", e => {
+    joy.active = true; joy.touchId = e.pointerId;
+    joyBase.setPointerCapture(e.pointerId);
+    updateJoy(e.clientX, e.clientY);
+  });
+  joyBase.addEventListener("pointermove", e => {
+    if (joy.active && e.pointerId === joy.touchId) updateJoy(e.clientX, e.clientY);
+  });
+  const endJoy = () => { joy.active = false; joy.dx = 0; joy.dy = 0; joyKnob.style.transform = ""; };
+  joyBase.addEventListener("pointerup", endJoy);
+  joyBase.addEventListener("pointercancel", endJoy);
+
+  document.getElementById("tBtnAtk").addEventListener("pointerdown", () => { touchAttackHeld = true; });
+  window.addEventListener("pointerup", () => { touchAttackHeld = false; });
+  document.getElementById("tBtnQ").addEventListener("pointerdown", () => triggerControlled("q"));
+  document.getElementById("tBtnE").addEventListener("pointerdown", () => triggerControlled("e"));
+  document.getElementById("tBtnSp").addEventListener("pointerdown", () => triggerControlled("sp"));
+
+  if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+    document.getElementById("touchControls").classList.add("visible");
+  }
+
+  document.getElementById("btnMute").addEventListener("click", () => {
+    const m = Sound.toggle();
+    document.getElementById("btnMute").textContent = m ? "🔇 靜音" : "🔊 音效開";
+  });
+  document.getElementById("btnTouch").addEventListener("click", () => {
+    document.getElementById("touchControls").classList.toggle("visible");
+  });
+  document.getElementById("btnRerollDragon").addEventListener("click", () => {
+    pendingBlueprint = generateDragonBlueprint();
+    renderStartMenu();
+  });
+  document.getElementById("btnStartGame").addEventListener("click", () => startBattle(true));
+  document.getElementById("btnNextDragon").addEventListener("click", () => startBattle(false));
+  document.getElementById("btnNewDragon").addEventListener("click", () => startBattle(false));
+  document.getElementById("btnBackMenu").addEventListener("click", () => {
+    pendingBlueprint = generateDragonBlueprint();
+    renderStartMenu();
+    document.getElementById("endOverlay").classList.add("hidden");
+    document.getElementById("startOverlay").classList.remove("hidden");
+  });
+
+  window.__DRAGON_RAID__ = {
+    getState: () => state,
+    startNow: (cls) => { if (cls) selectedStartClass = cls; startBattle(true); },
+    nextDragon: () => startBattle(false)
+  };
+
+  renderStartMenu();
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    updateHUD();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
