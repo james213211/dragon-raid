@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>龍焰討伐 — 四職業共鬥打龍小遊戲</title>
+<title>🐉 龍焰討伐・單人闖關（5 職業 × 關卡制打龍）</title>
 <style>
   :root {
     --bg: #0b0e17;
@@ -276,6 +276,24 @@
   @media (min-width:781px) {
     .top-hud { left:16px;right:auto;top:10px;transform:none;width:calc(100% - 310px);max-width:1000px; }
   }
+  /* ===== Solo stage mode additions ===== */
+  .modal { width: min(920px, 100%); }
+  .class-grid { grid-template-columns: repeat(5, 1fr); }
+  .class-new { margin-left: 6px; font-size: 10px; font-weight: 800; color: #fff; background: linear-gradient(90deg,#db2777,#7c3aed); padding: 1px 6px; border-radius: 999px; }
+  .stage-track { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; pointer-events: none; }
+  .st-stage { background: rgba(124,58,237,.38); border: 1px solid rgba(196,181,253,.55); color: #ede9fe; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; backdrop-filter: blur(6px); }
+  .st-pip { background: var(--panel); border: 1px solid var(--border); color: #94a3b8; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(6px); }
+  .st-pip.done { color: #86efac; border-color: rgba(74,222,128,.55); }
+  .st-pip.cur { color: #fde68a; border-color: #fbbf24; box-shadow: 0 0 0 2px rgba(251,191,36,.25); }
+  .hero-card.solo { width: 200px; cursor: default; }
+  .hero-card.solo:hover { transform: none; }
+  .hero-hp-text { font-size: 11px; color: #cbd5e1; margin-top: 3px; font-weight: 700; }
+  @media (max-width: 780px) {
+    .class-grid { grid-template-columns: repeat(2, 1fr); }
+    .party-strip { grid-template-columns: 1fr !important; }
+    .hero-card.solo { width: auto; }
+    .st-stage, .st-pip { font-size: 11px; padding: 2px 7px; }
+  }
 </style>
 </head>
 <body>
@@ -283,6 +301,7 @@
   <canvas id="gameCanvas"></canvas>
 
   <div class="top-hud" id="topHud" style="display:none;">
+    <div class="stage-track" id="stageTrack"></div>
     <div class="boss-card">
       <div class="boss-header">
         <div class="boss-name">
@@ -302,7 +321,6 @@
   <div class="util-bar">
     <button class="util-btn" id="btnMute" title="開關音效">🔊 音效開</button>
     <button class="util-btn" id="btnTouch" title="切換觸控按鈕">📱 觸控</button>
-    <button class="util-btn" id="btnNewDragon" style="display:none;">🐉 換一隻龍</button>
   </div>
 
   <div class="bottom-hud" id="bottomHud" style="display:none;">
@@ -322,8 +340,8 @@
 
   <div class="overlay" id="startOverlay">
     <div class="modal">
-      <div class="modal-title">🐉 龍焰討伐</div>
-      <div class="modal-sub">單人操控 ＋ 3 位智慧 AI 隊友即時共鬥｜每次開戰都會遇見全新外觀與元素的遠古巨龍</div>
+      <div class="modal-title">🐉 龍焰討伐・單人闖關</div>
+      <div class="modal-sub">選擇一位英雄單槍匹馬出戰｜每一大關有 3 個小關卡（龍裔小怪大軍）＋ 1 隻全新外觀與元素的遠古巨龍 BOSS，越後面的關卡越強！</div>
 
       <div class="dragon-preview-box">
         <div class="dragon-preview-info" id="startDragonInfo"></div>
@@ -336,11 +354,11 @@
         <strong>操作說明：</strong>
         <code>WASD</code> / 方向鍵移動 ｜ 滑鼠瞄準 ＋ <strong>左鍵（可按住）</strong>普攻 ｜
         <code>Q</code> 職業技能 ｜ <code>E</code> 終極大招 ｜ <code>Space</code> 閃避位移 ｜
-        按 <code>1</code>～<code>4</code> 或點擊左下隊友頭像可<strong>隨時切換操控職業</strong>，其餘 3 位由 AI 自動坦傷、風箏輸出與治療復活！
+        關卡流程：<strong>1-1 → 1-2 → 1-3 → 1-BOSS 巨龍</strong>，每清完一個小關卡會回復部分生命，擊倒小怪有機會掉落 💚 生命寶珠。
       </div>
 
       <div class="btn-row">
-        <button class="primary-btn" id="btnStartGame">⚔️ 開始討伐巨龍</button>
+        <button class="primary-btn" id="btnStartGame">⚔️ 開始闖關</button>
       </div>
     </div>
   </div>
@@ -352,13 +370,15 @@
       <div class="summary-meta" id="endMeta"></div>
       <table class="stats-table">
         <thead>
-          <tr><th>職業</th><th>輸出傷害</th><th>承受傷害</th><th>團隊治療</th><th>狀態</th></tr>
+          <tr><th>項目</th><th>數值</th></tr>
         </thead>
         <tbody id="endStatsBody"></tbody>
       </table>
       <div class="btn-row">
-        <button class="primary-btn" id="btnNextDragon">🐉 挑戰下一隻全新巨龍</button>
-        <button class="secondary-btn" id="btnBackMenu">選擇起始職業</button>
+        <button class="primary-btn" id="btnNextStage">▶ 前往下一關</button>
+        <button class="secondary-btn" id="btnRetryStage">🔁 重新挑戰本關</button>
+        <button class="secondary-btn" id="btnRestartRun">🔄 從第 1 關重新開始</button>
+        <button class="secondary-btn" id="btnBackMenu">🏠 重新選擇職業</button>
       </div>
     </div>
   </div>
@@ -429,42 +449,58 @@
       roar() { noise(0.55, 0.24, 280); tone(120, 48, 0.55, "sawtooth", 0.18); },
       hit() { tone(180, 75, 0.07, "square", 0.06); },
       victory() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f * 1.02, 0.28, "triangle", 0.11, i * 0.11)); },
-      defeat() { [330, 294, 247, 196].forEach((f, i) => tone(f, f * 0.96, 0.3, "sawtooth", 0.09, i * 0.14)); }
+      defeat() { [330, 294, 247, 196].forEach((f, i) => tone(f, f * 0.96, 0.3, "sawtooth", 0.09, i * 0.14)); },
+      spirit() { tone(540, 880, 0.12, "sine", 0.07); tone(810, 1320, 0.1, "triangle", 0.04, 0.03); },
+      summon() { tone(260, 780, 0.32, "triangle", 0.09); tone(390, 1170, 0.36, "sine", 0.06, 0.08); noise(0.25, 0.06, 900); },
+      thud() { noise(0.18, 0.16, 260); tone(110, 50, 0.2, "sawtooth", 0.1); },
+      spawn() { tone(190, 120, 0.18, "sawtooth", 0.04); noise(0.12, 0.04, 700); },
+      spit() { noise(0.1, 0.06, 1200); tone(420, 220, 0.1, "square", 0.03); },
+      pop() { tone(300, 90, 0.12, "triangle", 0.07); noise(0.08, 0.06, 1400); },
+      pickup() { tone(660, 990, 0.12, "sine", 0.08); tone(990, 1320, 0.12, "sine", 0.06, 0.06); },
+      clear() { [659, 784, 988].forEach((f, i) => tone(f, f * 1.01, 0.2, "triangle", 0.09, i * 0.09)); }
     };
   })();
 
   const CLASS_DEFS = [
     {
       id: "mage", key: "1", name: "法師", title: "元素魔導士", role: "遠程高爆發 AoE",
-      color: "#a855f7", accent: "#e9d5ff", maxHp: 340, speed: 215, range: 360,
+      color: "#a855f7", accent: "#e9d5ff", maxHp: 430, speed: 215, range: 360,
       atkCd: 0.42, qCd: 5.5, eCd: 13.0, spCd: 3.5,
       atkName: "奧術飛彈", qName: "烈焰火球", eName: "星隕風暴", spName: "瞬移閃避",
       atkIcon: "✨", qIcon: "🔥", eIcon: "☄️", spIcon: "⚡",
-      desc: "Q 烈焰火球爆裂｜E 星隕風暴大招｜Space 瞬移"
+      desc: "Q 烈焰火球爆裂（範圍濺射）｜E 星隕風暴大招｜Space 瞬移"
     },
     {
-      id: "knight", key: "2", name: "騎士", title: "聖殿守護者", role: "前排近戰坦克",
-      color: "#3b82f6", accent: "#bfdbfe", maxHp: 620, speed: 205, range: 112,
+      id: "knight", key: "2", name: "騎士", title: "聖殿守護者", role: "近戰坦克・吸血續戰",
+      color: "#3b82f6", accent: "#bfdbfe", maxHp: 700, speed: 205, range: 112,
       atkCd: 0.48, qCd: 6.5, eCd: 12.0, spCd: 3.8,
-      atkName: "聖劍斬擊", qName: "挑釁舉盾", eName: "聖光壁壘", spName: "盾衝",
+      atkName: "聖劍斬擊", qName: "怒吼舉盾", eName: "聖光壁壘", spName: "盾衝",
       atkIcon: "⚔️", qIcon: "🛡️", eIcon: "🔰", spIcon: "💨",
-      desc: "Q 挑釁吸仇恨減傷｜E 全隊護盾｜Space 盾衝"
+      desc: "普攻命中回血｜Q 舉盾減傷＋震暈小怪｜E 自身大護盾＋擊退衝擊波｜Space 盾衝"
     },
     {
       id: "archer", key: "3", name: "射手", title: "疾風遊俠", role: "高機動遠程 DPS",
-      color: "#10b981", accent: "#a7f3d0", maxHp: 370, speed: 245, range: 390,
+      color: "#10b981", accent: "#a7f3d0", maxHp: 450, speed: 245, range: 390,
       atkCd: 0.28, qCd: 5.0, eCd: 11.5, spCd: 3.0,
       atkName: "疾風連射", qName: "貫穿狙擊", eName: "萬箭齊發", spName: "後跳翻滾",
       atkIcon: "🏹", qIcon: "🎯", eIcon: "🌧️", spIcon: "🍃",
-      desc: "Q 高暴擊貫穿狙擊｜E 箭雨範圍｜Space 後跳"
+      desc: "Q 高暴擊貫穿狙擊（穿透多隻）｜E 箭雨範圍｜Space 後跳"
     },
     {
-      id: "priest", key: "4", name: "牧師", title: "晨曦祭司", role: "團隊治療與復活",
-      color: "#f59e0b", accent: "#fef3c7", maxHp: 400, speed: 215, range: 320,
+      id: "priest", key: "4", name: "牧師", title: "晨曦祭司", role: "自我治療・聖光續戰",
+      color: "#f59e0b", accent: "#fef3c7", maxHp: 480, speed: 215, range: 320,
       atkCd: 0.52, qCd: 4.8, eCd: 14.0, spCd: 3.6,
       atkName: "聖光彈", qName: "治癒聖環", eName: "聖域降臨", spName: "聖光步",
       atkIcon: "🌟", qIcon: "💚", eIcon: "✝️", spIcon: "🕊️",
-      desc: "Q 治癒低血量隊友｜E 全隊回血＋復活｜Space 聖光步"
+      desc: "Q 自我治療＋聖光震爆｜E 聖域持續回血並灼燒敵人｜Space 聖光步"
+    },
+    {
+      id: "summoner", key: "5", name: "召喚師", title: "靈契召喚師", role: "召喚靈獸・人海戰術", isNew: true,
+      color: "#ec4899", accent: "#fbcfe8", maxHp: 420, speed: 215, range: 340,
+      atkCd: 0.5, qCd: 7.0, eCd: 16.0, spCd: 3.4,
+      atkName: "靈魂彈", qName: "召喚靈狼", eName: "靈魂巨像", spName: "靈影步",
+      atkIcon: "🔮", qIcon: "🐺", eIcon: "🗿", spIcon: "👻",
+      desc: "普攻追蹤靈魂彈｜Q 召喚 2 隻靈狼｜E 召喚靈魂巨像＋強化靈狼｜Space 靈影步"
     }
   ];
 
@@ -555,7 +591,7 @@
       archetype: arch,
       fullName: "「" + prefix + "」" + arch.name,
       horn, wing, tail, spineCount, scale,
-      maxHp: 5600 + Math.floor(Math.random() * 900)
+      maxHp: 6000 + Math.floor(Math.random() * 900)
     };
   }
 
@@ -602,73 +638,83 @@
     return d;
   }
 
-  function createBattle(startClassId, blueprint) {
-    const bp = blueprint || generateDragonBlueprint();
-    const spawnOffsets = [
-      { x: -160, y: 210 },
-      { x: 0, y: 175 },
-      { x: 160, y: 210 },
-      { x: 0, y: 265 }
-    ];
-    const heroes = CLASS_DEFS.map((def, i) => ({
-      id: def.id,
-      def,
-      x: WORLD_W / 2 + spawnOffsets[i].x,
-      y: WORLD_H / 2 + spawnOffsets[i].y,
-      aim: -Math.PI / 2,
-      hp: def.maxHp,
-      maxHp: def.maxHp,
-      shield: 0,
-      shieldTimer: 0,
-      alive: true,
-      atkCd: 0, qCd: 0, eCd: 0, spCd: 0,
-      invuln: 0,
-      guardTimer: 0,
-      flash: 0,
-      stats: { damage: 0, taken: 0, healing: 0 },
-      aiStrafeDir: i % 2 === 0 ? 1 : -1,
-      aiStrafeTimer: 1.5 + Math.random() * 2
-    }));
+  // ===================== SOLO STAGE SYSTEM =====================
+  // Difficulty knobs (compared with the original 4-hero version).
+  const DIFF = {
+    dragonDmg: 1.25,   // dragon attack damage multiplier
+    dragonCd: 0.80,    // dragon attack interval multiplier (lower = faster)
+    dragonTele: 0.86,  // red telegraph warning time multiplier (lower = less time)
+    stageHp: 0.22,     // +22% enemy / dragon HP per stage
+    stageDmg: 0.12,    // +12% enemy / dragon damage per stage
+    stageSpeed: 0.05   // +5% minion move speed per stage
+  };
+  function stageHpMul(s) { return 1 + DIFF.stageHp * (s - 1); }
+  function stageDmgMul(s) { return 1 + DIFF.stageDmg * (s - 1); }
+  function stageTeleMul(s) { return Math.max(0.78, 1 - 0.04 * (s - 1)); }
+  function stageCdMul(s) { return Math.max(0.8, 1 - 0.04 * (s - 1)); }
 
-    const dragon = {
-      bp,
-      x: WORLD_W / 2,
-      y: WORLD_H / 2 - 140,
-      angle: Math.PI / 2,
-      hp: bp.maxHp,
-      maxHp: bp.maxHp,
-      phase: 1,
-      radius: 62 * bp.scale,
-      wingPhase: 0,
-      breathPhase: 0,
-      jawOpen: 0,
-      tailPhase: 0,
-      flash: 0,
-      tauntTarget: null,
-      tauntTimer: 0,
-      attackCd: 2.1,
-      busyTimer: 0,
-      charging: null
-    };
+  const ENEMY_DEFS = {
+    slime:     { name: "元素史萊姆", hp: 130, r: 20, speed: 92,  dmg: 20, atkCd: 1.0, top: 46 },
+    dragonkin: { name: "龍人戰士",   hp: 240, r: 22, speed: 112, dmg: 40, atkCd: 2.0, top: 84 },
+    hatchling: { name: "幼飛龍",     hp: 150, r: 20, speed: 135, dmg: 26, atkCd: 2.1, top: 84 },
+    shaman:    { name: "龍裔術士",   hp: 180, r: 20, speed: 82,  dmg: 46, atkCd: 3.0, top: 92 }
+  };
+  const STAGE_NAMES = ["龍巢外圍", "熔火峽谷", "霜鱗神殿", "雷鳴高塔", "深淵王座", "星界裂隙"];
+  const SUB_NAMES = ["先遣部隊", "飛龍來襲", "精英龍衛"];
+  function stageName(s) { return STAGE_NAMES[(s - 1) % STAGE_NAMES.length]; }
 
+  function buildWave(stage, sub) {
+    const extra = stage - 1, half = Math.floor(extra / 2);
+    const list = [];
+    const add = (type, n, elite = false) => { for (let i = 0; i < n; i++) list.push({ type, elite }); };
+    if (sub === 1) {
+      add("slime", 6 + extra); add("dragonkin", 2 + half);
+      if (stage >= 2) add("hatchling", 1 + half);
+    } else if (sub === 2) {
+      add("slime", 3 + extra); add("dragonkin", 3 + half); add("hatchling", 3 + half);
+      if (stage >= 2) add("shaman", 1 + half);
+    } else {
+      add("slime", 3); add("dragonkin", 3 + extra); add("hatchling", 2 + half); add("shaman", 2 + half);
+      add("dragonkin", 1, true);
+      if (stage >= 3) add("shaman", 1, true);
+    }
+    const normal = list.filter(x => !x.elite), elites = list.filter(x => x.elite);
+    for (let i = normal.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const tmp = normal[i]; normal[i] = normal[j]; normal[j] = tmp; }
+    return normal.concat(elites);
+  }
+
+  function createHero(classId) {
+    const def = CLASS_DEFS.find(d => d.id === classId) || CLASS_DEFS[0];
     return {
-      running: true,
-      ended: false,
-      result: null,
-      elapsed: 0,
-      controlledId: startClassId,
-      heroes,
-      dragon,
-      projectiles: [],
-      fx: [],
-      telegraphs: [],
-      zones: [],
-      particles: [],
-      floats: [],
-      shake: 0,
-      bannerTimer: 0,
-      camX: WORLD_W / 2,
-      camY: WORLD_H / 2
+      id: def.id, def, radius: 16,
+      x: WORLD_W / 2, y: WORLD_H / 2 + 210, aim: -Math.PI / 2,
+      hp: def.maxHp, maxHp: def.maxHp, shield: 0, shieldTimer: 0, alive: true,
+      atkCd: 0, qCd: 0, eCd: 0, spCd: 0, invuln: 0, guardTimer: 0, flash: 0,
+      stats: { damage: 0, taken: 0, healing: 0, kills: 0 }
+    };
+  }
+
+  function createRun(classId, stage, bp) {
+    const hero = createHero(classId);
+    return {
+      running: true, ended: false, result: null, elapsed: 0,
+      stage, sub: 1, mode: "intro", modeTimer: 0, bp,
+      controlledId: hero.id, hero, heroes: [hero],
+      dragon: null, enemies: [], summons: [], spawnQueue: [], spawnTimer: 0, waveTotal: 0,
+      enemyShots: [], pickups: [],
+      projectiles: [], fx: [], telegraphs: [], zones: [], particles: [], floats: [],
+      shake: 0, bannerTimer: 0, camX: WORLD_W / 2, camY: WORLD_H / 2
+    };
+  }
+
+  function makeDragon(bp, stage) {
+    const maxHp = Math.round(bp.maxHp * stageHpMul(stage));
+    return {
+      bp, isDragon: true, x: WORLD_W / 2, y: WORLD_H / 2 - 170, angle: Math.PI / 2,
+      hp: maxHp, maxHp, phase: 1, radius: 62 * bp.scale,
+      wingPhase: 0, breathPhase: 0, jawOpen: 0, tailPhase: 0, flash: 0,
+      tauntTarget: null, tauntTimer: 0, attackCd: 2.0, busyTimer: 0, charging: null,
+      addsTimer: 10, barrage2: 0, orbMarks: { 75: false, 25: false }
     };
   }
 
@@ -702,32 +748,116 @@
     });
   }
 
-  function damageDragon(hero, dmg, isCrit = false, x = null, y = null) {
-    const d = state.dragon;
-    if (!state.running || d.hp <= 0) return;
-    const finalDmg = Math.round(dmg);
-    d.hp = Math.max(0, d.hp - finalDmg);
-    d.flash = 0.12;
-    hero.stats.damage += finalDmg;
-    spawnFloat(x ?? d.x, y ?? (d.y - 36), (isCrit ? "💥 " : "") + finalDmg, isCrit ? "#fde047" : hero.def.accent, isCrit ? 19 : 15);
 
+  // ---------- target helpers ----------
+  function hostiles() {
+    const arr = [];
+    for (const e of state.enemies) if (e.hp > 0 && e.spawnT > 0.25) arr.push(e);
+    if (state.dragon && state.dragon.hp > 0) arr.push(state.dragon);
+    return arr;
+  }
+  function nearestHostile(x, y, maxD = Infinity) {
+    let best = null, bd = maxD;
+    for (const t of hostiles()) {
+      const dd = dist(x, y, t.x, t.y) - t.radius;
+      if (dd < bd) { bd = dd; best = t; }
+    }
+    return best;
+  }
+  function allies() {
+    const a = [];
+    if (state.hero.alive) a.push(state.hero);
+    for (const s of state.summons) if (s.hp > 0) a.push(s);
+    return a;
+  }
+  function nearestAlly(x, y) {
+    let best = null, bd = Infinity;
+    for (const a of allies()) {
+      const dd = dist(x, y, a.x, a.y) - (a.kind === "golem" ? 120 : 0);
+      if (dd < bd) { bd = dd; best = a; }
+    }
+    return best;
+  }
+  function aimPoint(h) {
+    const t = nearestHostile(h.x, h.y);
+    return t ? { x: t.x, y: t.y } : { x: h.x + Math.cos(h.aim) * 200, y: h.y + Math.sin(h.aim) * 200 };
+  }
+
+  // ---------- damage ----------
+  function damageHostile(t, dmg, isCrit = false, x = null, y = null, color = null) {
+    if (!state.running || !t || t.hp <= 0) return;
+    const h = state.hero;
+    const finalDmg = Math.max(1, Math.round(dmg));
+    h.stats.damage += Math.min(finalDmg, t.hp);
+    t.hp = Math.max(0, t.hp - finalDmg);
+    t.flash = 0.12;
+    spawnFloat(x ?? t.x, y ?? (t.y - (t.isDragon ? 36 : 22)), (isCrit ? "💥 " : "") + finalDmg,
+      isCrit ? "#fde047" : (color || h.def.accent), isCrit ? 19 : (t.isDragon ? 15 : 13));
+    if (t.isDragon) dragonDamaged(t);
+    else if (t.hp <= 0) killEnemy(t);
+  }
+  function damageDragon(hero, dmg, isCrit = false, x = null, y = null) {
+    if (state && state.dragon) damageHostile(state.dragon, dmg, isCrit, x, y);
+  }
+  function damageInRadius(x, y, r, dmg, color = null, exclude = null) {
+    let n = 0;
+    for (const t of hostiles()) {
+      if (t === exclude) continue;
+      if (dist(x, y, t.x, t.y) <= r + t.radius) { damageHostile(t, dmg, false, null, null, color); n++; }
+    }
+    return n;
+  }
+
+  function dragonDamaged(d) {
+    const s = state.stage;
     if (d.phase === 1 && d.hp > 0 && d.hp <= d.maxHp * 0.5) {
       d.phase = 2;
       state.shake = 14;
       Sound.roar();
-      showBanner("🔥 " + d.bp.fullName + " 進入第二階段狂暴！攻速與元素威力大幅提升！", 3.8);
+      showBanner("🔥 " + d.bp.fullName + " 進入第二階段狂暴！召喚龍裔援軍、攻速大幅提升！", 3.8);
       spawnParticles(d.x, d.y, d.bp.archetype.accent, 42, 260, 7, 0.8);
       state.telegraphs.push({
-        type: "ring", x: d.x, y: d.y, r: 290, innerR: 75,
-        timer: 1.25, maxTimer: 1.25, damage: 115, color: d.bp.archetype.accent
+        type: "ring", x: d.x, y: d.y, r: 300, innerR: 75,
+        timer: 1.2 * stageTeleMul(s), maxTimer: 1.2 * stageTeleMul(s),
+        damage: 115 * DIFF.dragonDmg * stageDmgMul(s), color: d.bp.archetype.accent
       });
+      spawnAdds(2 + Math.floor((s - 1) / 2));
     }
+    for (const mark of [75, 25]) {
+      if (!d.orbMarks[mark] && d.hp > 0 && d.hp <= d.maxHp * mark / 100) {
+        d.orbMarks[mark] = true;
+        for (let i = 0; i < 2; i++) {
+          state.pickups.push({ x: clamp(d.x + (Math.random() - 0.5) * 420, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40),
+            y: clamp(d.y + 160 + Math.random() * 160, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40), life: 14, amount: 0.12 });
+        }
+        spawnFloat(d.x, d.y - 60, "💚 龍鱗碎裂，掉落生命寶珠", "#86efac", 15);
+      }
+    }
+    if (d.hp <= 0 && state.mode !== "bossDown") {
+      state.mode = "bossDown"; state.modeTimer = 1.8;
+      state.telegraphs = []; state.enemyShots = [];
+      d.charging = null;
+      for (const e of state.enemies) if (e.hp > 0) killEnemy(e, true);
+      Sound.roar(); state.shake = 18;
+      spawnParticles(d.x, d.y, d.bp.archetype.accent, 60, 300, 8, 1.0);
+      addFx("explosion", d.x, d.y, 1.0, { r: 150, color: d.bp.archetype.accent });
+      showBanner("🏆 " + d.bp.fullName + " 被擊倒了！", 2.4);
+    }
+  }
 
-    if (d.hp <= 0) endBattle(true);
+  function killEnemy(e, silent = false) {
+    e.hp = 0;
+    state.telegraphs = state.telegraphs.filter(t => t.owner !== e);
+    spawnParticles(e.x, e.y, e.color, e.elite ? 30 : 16, 160, 5, 0.55);
+    addFx("impact", e.x, e.y, 0.5, { r: e.radius * 2.2, color: e.color });
+    if (silent) return;
+    state.hero.stats.kills++;
+    Sound.pop();
+    if (e.elite || Math.random() < 0.18) state.pickups.push({ x: e.x, y: e.y, life: 12, amount: e.elite ? 0.2 : 0.1 });
   }
 
   function damageHero(hero, rawDmg, srcColor = "#ef4444") {
-    if (!hero.alive || hero.invuln > 0 || !state.running) return;
+    if (!hero.alive || hero.invuln > 0 || !state.running || state.mode === "bossDown") return;
     let dmg = rawDmg;
     if (hero.guardTimer > 0) dmg *= 0.45;
     dmg = Math.round(dmg);
@@ -740,6 +870,7 @@
     hero.hp = Math.max(0, hero.hp - dmg);
     hero.stats.taken += dmg + absorbed;
     hero.flash = 0.18;
+    hero.invuln = Math.max(hero.invuln, 0.12);
     Sound.hit();
     if (dmg > 0) {
       spawnFloat(hero.x, hero.y - 22, "-" + dmg, "#fca5a5", 15);
@@ -747,34 +878,28 @@
     } else if (absorbed > 0) {
       spawnFloat(hero.x, hero.y - 22, "格擋 " + absorbed, "#93c5fd", 13);
     }
-    if (hero.id === state.controlledId) state.shake = Math.max(state.shake, 7);
-
+    state.shake = Math.max(state.shake, 7);
     if (hero.hp <= 0) {
       hero.alive = false;
       hero.shield = 0;
       spawnFloat(hero.x, hero.y - 28, "倒地！", "#ef4444", 17);
       spawnParticles(hero.x, hero.y, "#ef4444", 18, 140, 5, 0.6);
-      if (hero.id === state.controlledId) {
-        const aliveOther = state.heroes.find(h => h.alive);
-        if (aliveOther) {
-          state.controlledId = aliveOther.id;
-          showBanner(hero.def.name + "倒地！已切換至 " + aliveOther.def.name + "（牧師 E 聖域可復活）", 2.8);
-        }
-      }
-      if (state.heroes.every(h => !h.alive)) endBattle(false);
+      showBanner("💀 " + hero.def.name + " 倒下了…", 2);
+      state.mode = "dead"; state.modeTimer = 1.5;
     }
   }
 
-  function healHero(healer, target, amount, canRevive = false) {
-    if (!target.alive) {
-      if (!canRevive) return;
-      target.alive = true;
-      target.hp = Math.round(target.maxHp * 0.45);
-      healer.stats.healing += target.hp;
-      spawnFloat(target.x, target.y - 30, "✨ 復活 +" + target.hp, "#fde047", 17);
-      spawnParticles(target.x, target.y, "#fde047", 20, 140, 5, 0.6);
-      return;
-    }
+  function damageAlly(a, dmg, color) {
+    if (a === state.hero) { damageHero(a, dmg, color); return; }
+    if (!a || a.hp <= 0) return;
+    const d = Math.round(dmg * (a.kind === "golem" ? 0.7 : 1));
+    a.hp -= d; a.flash = 0.15;
+    spawnFloat(a.x, a.y - 22, "-" + d, "#f9a8d4", 12);
+    if (a.hp <= 0) spawnParticles(a.x, a.y, "#f472b6", 14, 130, 4.5, 0.5);
+  }
+
+  function healHero(healer, target, amount) {
+    if (!target.alive) return;
     const missing = target.maxHp - target.hp;
     if (missing <= 0) return;
     const healed = Math.min(missing, Math.round(amount));
@@ -784,13 +909,13 @@
     spawnParticles(target.x, target.y, "#4ade80", 6, 70, 3.5, 0.4);
   }
 
+  // ---------- hero actions ----------
   function performAttack(hero, tx, ty) {
     if (!hero.alive || hero.atkCd > 0) return;
     const a = angleTo(hero.x, hero.y, tx, ty);
     hero.aim = a;
     beginAction(hero, "attack");
     hero.atkCd = hero.def.atkCd;
-    const d = state.dragon;
 
     if (hero.id === "mage") {
       Sound.bolt();
@@ -800,14 +925,16 @@
       });
     } else if (hero.id === "knight") {
       Sound.slash();
-      state.zones.push({ kind: "slash", x: hero.x, y: hero.y, angle: a, r: 108, life: 0.30, maxLife: 0.30, color: "#60a5fa", hit: dist(hero.x, hero.y, d.x, d.y) <= 108 + d.radius && Math.abs(angleDiff(a, angleTo(hero.x, hero.y, d.x, d.y))) <= 1.25 });
-      if (dist(hero.x, hero.y, d.x, d.y) <= 108 + d.radius) {
-        const angToD = angleTo(hero.x, hero.y, d.x, d.y);
-        if (Math.abs(angleDiff(a, angToD)) <= 1.25) {
-          damageDragon(hero, 66 + Math.random() * 14, false);
-          spawnParticles(d.x - Math.cos(a) * 30, d.y - Math.sin(a) * 30, "#93c5fd", 8, 130, 4, 0.3);
+      let hits = 0;
+      for (const t of hostiles()) {
+        if (dist(hero.x, hero.y, t.x, t.y) <= 108 + t.radius && Math.abs(angleDiff(a, angleTo(hero.x, hero.y, t.x, t.y))) <= 1.25) {
+          damageHostile(t, 66 + Math.random() * 14, false);
+          spawnParticles(t.x - Math.cos(a) * 20, t.y - Math.sin(a) * 20, "#93c5fd", 6, 130, 4, 0.3);
+          hits++;
         }
       }
+      if (hits) healHero(hero, hero, 5 * Math.min(hits, 3));
+      state.zones.push({ kind: "slash", x: hero.x, y: hero.y, angle: a, r: 108, life: 0.30, maxLife: 0.30, color: "#60a5fa", hit: hits > 0 });
     } else if (hero.id === "archer") {
       Sound.arrow();
       const spread = (Math.random() - 0.5) * 0.06;
@@ -819,7 +946,13 @@
       Sound.bolt();
       state.projectiles.push({
         owner: hero, x: hero.x + Math.cos(a) * 18, y: hero.y + Math.sin(a) * 18,
-        vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, kind: "holy", r: 8, dmg: 38, color: "#fbbf24", life: 1.2
+        vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, kind: "holy", r: 8, dmg: 42, color: "#fbbf24", life: 1.2
+      });
+    } else if (hero.id === "summoner") {
+      Sound.spirit();
+      state.projectiles.push({
+        owner: hero, x: hero.x + Math.cos(a) * 18, y: hero.y + Math.sin(a) * 18,
+        vx: Math.cos(a) * 500, vy: Math.sin(a) * 500, kind: "spirit", r: 8, dmg: 44, color: "#f472b6", life: 1.5, homing: true
       });
     }
   }
@@ -830,7 +963,6 @@
     hero.aim = a;
     beginAction(hero, "q");
     hero.qCd = hero.def.qCd;
-    const d = state.dragon;
 
     if (hero.id === "mage") {
       Sound.boom();
@@ -841,30 +973,41 @@
     } else if (hero.id === "knight") {
       Sound.shield();
       hero.guardTimer = 4.2;
-      hero.shield = Math.max(hero.shield, 180);
+      hero.shield = Math.max(hero.shield, 200);
       hero.shieldTimer = 4.5;
-      d.tauntTarget = hero.id;
-      d.tauntTimer = 5.0;
-      state.zones.push({ kind: "taunt", x: hero.x, y: hero.y, r: 175, life: 0.75, maxLife: 0.75, color: "#3b82f6" });
-      spawnFloat(hero.x, hero.y - 30, "🛡️ 挑釁怒吼！", "#60a5fa", 16);
-      if (dist(hero.x, hero.y, d.x, d.y) <= 180 + d.radius) damageDragon(hero, 85, false);
+      state.zones.push({ kind: "taunt", x: hero.x, y: hero.y, r: 180, life: 0.75, maxLife: 0.75, color: "#3b82f6" });
+      spawnFloat(hero.x, hero.y - 30, "🛡️ 怒吼舉盾！", "#60a5fa", 16);
+      for (const t of hostiles()) {
+        if (dist(hero.x, hero.y, t.x, t.y) <= 180 + t.radius) {
+          damageHostile(t, 85, false);
+          if (!t.isDragon) t.stun = Math.max(t.stun || 0, 1.1);
+        }
+      }
     } else if (hero.id === "archer") {
       Sound.arrow();
       state.projectiles.push({
         owner: hero, x: hero.x + Math.cos(a) * 20, y: hero.y + Math.sin(a) * 20,
-        vx: Math.cos(a) * 960, vy: Math.sin(a) * 960, kind: "snipe", r: 9, dmg: 225, crit: true, color: "#fde047", life: 1.1
+        vx: Math.cos(a) * 960, vy: Math.sin(a) * 960, kind: "snipe", r: 9, dmg: 225, crit: true, color: "#fde047", life: 1.1, pierce: true, hitSet: new Set()
       });
       spawnParticles(hero.x, hero.y, "#34d399", 10, 120, 4, 0.3);
     } else if (hero.id === "priest") {
       Sound.heal();
       state.zones.push({ kind: "healRing", x: hero.x, y: hero.y, r: 240, life: 0.95, maxLife: 0.95, color: "#facc15" });
-      const targets = state.heroes.filter(h => h.alive).sort((u, v) => (u.hp / u.maxHp) - (v.hp / v.maxHp));
-      targets.forEach((t, idx) => {
-        if (dist(hero.x, hero.y, t.x, t.y) <= 270 || idx === 0) {
-          healHero(hero, t, idx === 0 ? 155 : 95, false);
-          healSparkles(t, 7);
-        }
-      });
+      healHero(hero, hero, 165);
+      healSparkles(hero, 8);
+      damageInRadius(hero.x, hero.y, 220, 80, "#fde047");
+      spawnFloat(hero.x, hero.y - 34, "💚 治癒聖環", "#fde047", 15);
+    } else if (hero.id === "summoner") {
+      Sound.summon();
+      const wolves = state.summons.filter(s => s.kind === "wolf" && s.hp > 0);
+      while (wolves.length > 2) { const old = wolves.shift(); old.life = 0; }
+      for (let i = 0; i < 2; i++) {
+        const ang = a + (i === 0 ? -0.9 : 0.9);
+        spawnSummon("wolf",
+          clamp(hero.x + Math.cos(ang) * 55, ARENA_PAD, WORLD_W - ARENA_PAD),
+          clamp(hero.y + Math.sin(ang) * 55, ARENA_PAD, WORLD_H - ARENA_PAD));
+      }
+      spawnFloat(hero.x, hero.y - 34, "🐺 召喚靈狼！", "#f9a8d4", 16);
     }
   }
 
@@ -881,15 +1024,21 @@
       spawnFloat(hero.x, hero.y - 30, "☄️ 星隕風暴！", "#d8b4fe", 17);
     } else if (hero.id === "knight") {
       Sound.shield();
-      state.heroes.forEach(h => {
-        if (h.alive) {
-          h.shield = Math.max(h.shield, 220);
-          h.shieldTimer = 6.0;
-          spawnParticles(h.x, h.y, "#60a5fa", 12, 110, 4.5, 0.5);
-        }
-      });
+      hero.shield = Math.max(hero.shield, 340);
+      hero.shieldTimer = 6.0;
+      spawnParticles(hero.x, hero.y, "#60a5fa", 18, 140, 4.5, 0.5);
       state.zones.push({ kind: "ring", x: hero.x, y: hero.y, r: 260, life: 0.6, maxLife: 0.6, color: "#60a5fa" });
-      spawnFloat(hero.x, hero.y - 30, "🔰 聖光壁壘！全隊護盾", "#93c5fd", 17);
+      for (const t of hostiles()) {
+        if (dist(hero.x, hero.y, t.x, t.y) <= 260 + t.radius) {
+          damageHostile(t, 120, false);
+          if (!t.isDragon) {
+            const k = angleTo(hero.x, hero.y, t.x, t.y);
+            t.x = clamp(t.x + Math.cos(k) * 90, ARENA_PAD, WORLD_W - ARENA_PAD);
+            t.y = clamp(t.y + Math.sin(k) * 90, ARENA_PAD, WORLD_H - ARENA_PAD);
+          }
+        }
+      }
+      spawnFloat(hero.x, hero.y - 30, "🔰 聖光壁壘！", "#93c5fd", 17);
     } else if (hero.id === "archer") {
       Sound.arrow();
       const cx = clamp(tx, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40);
@@ -899,11 +1048,22 @@
     } else if (hero.id === "priest") {
       Sound.heal();
       state.zones.push({ kind: "sanctuary", owner: hero, x: hero.x, y: hero.y, r: 230, life: 4.5, maxLife: 4.5, tick: 0.1, color: "#fbbf24" });
-      state.heroes.forEach(h => {
-        if (!h.alive) healHero(hero, h, 0, true);
-        else healHero(hero, h, 95, false);
-      });
+      healHero(hero, hero, 120);
       spawnFloat(hero.x, hero.y - 30, "✝️ 聖域降臨！", "#fde047", 18);
+    } else if (hero.id === "summoner") {
+      Sound.summon(); Sound.boom();
+      for (const s of state.summons) if (s.kind === "golem") s.life = 0;
+      const gx = clamp(tx, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40);
+      const gy = clamp(ty, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40);
+      const gxx = dist(hero.x, hero.y, gx, gy) > 260 ? hero.x + Math.cos(hero.aim) * 260 : gx;
+      const gyy = dist(hero.x, hero.y, gx, gy) > 260 ? hero.y + Math.sin(hero.aim) * 260 : gy;
+      const g = spawnSummon("golem", clamp(gxx, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40), clamp(gyy, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40));
+      damageInRadius(g.x, g.y, 160, 100, "#f9a8d4");
+      addFx("impact", g.x, g.y, 0.7, { r: 160, color: "#f472b6" });
+      state.shake = Math.max(state.shake, 8);
+      for (const s of state.summons) if (s.kind === "wolf" && s.hp > 0) { s.empower = 8; s.life = Math.max(s.life, 8); s.hp = s.maxHp; }
+      if (state.dragon && state.dragon.hp > 0) { state.dragon.tauntTarget = g; state.dragon.tauntTimer = 4; }
+      spawnFloat(hero.x, hero.y - 30, "🗿 靈魂巨像降臨！靈狼強化", "#f9a8d4", 17);
     }
   }
 
@@ -915,8 +1075,9 @@
 
     let dirX = moveX, dirY = moveY;
     if (Math.hypot(dirX, dirY) < 0.1) {
-      if (hero.id === "archer") {
-        const a = angleTo(state.dragon.x, state.dragon.y, hero.x, hero.y);
+      const t = nearestHostile(hero.x, hero.y);
+      if (hero.id === "archer" && t) {
+        const a = angleTo(t.x, t.y, hero.x, hero.y);
         dirX = Math.cos(a); dirY = Math.sin(a);
       } else {
         dirX = Math.cos(hero.aim); dirY = Math.sin(hero.aim);
@@ -926,163 +1087,297 @@
       dirX /= len; dirY /= len;
     }
 
-    const dashDist = hero.id === "mage" ? 155 : 130;
+    const dashDist = hero.id === "mage" ? 155 : hero.id === "summoner" ? 145 : 130;
     spawnParticles(hero.x, hero.y, hero.def.color, 12, 120, 4.5, 0.35);
     hero.x = clamp(hero.x + dirX * dashDist, ARENA_PAD, WORLD_W - ARENA_PAD);
     hero.y = clamp(hero.y + dirY * dashDist, ARENA_PAD, WORLD_H - ARENA_PAD);
     spawnParticles(hero.x, hero.y, hero.def.accent, 10, 100, 4, 0.35);
 
-    if (hero.id === "knight" && dist(hero.x, hero.y, state.dragon.x, state.dragon.y) <= 95 + state.dragon.radius) {
-      damageDragon(hero, 75, false);
+    if (hero.id === "knight") damageInRadius(hero.x, hero.y, 95, 75, "#93c5fd");
+    if (hero.id === "summoner") {
+      for (const s of state.summons) if (s.hp > 0) { s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.2); spawnParticles(s.x, s.y, "#f9a8d4", 6, 80, 3, 0.4); }
     }
   }
 
-  function isPointInDanger(px, py) {
-    for (const t of state.telegraphs) {
-      if (t.type === "circle" && dist(px, py, t.x, t.y) < t.r + 18) return t;
-      if (t.type === "ring") {
-        const dd = dist(px, py, t.x, t.y);
-        if (dd >= t.innerR - 14 && dd <= t.r + 16) return t;
+  // ---------- summons (召喚師) ----------
+  function spawnSummon(kind, x, y) {
+    const S = kind === "golem"
+      ? { hp: 650, r: 34, speed: 150, dmg: 70, atkCd: 1.5, range: 62, life: 13 }
+      : { hp: 170, r: 16, speed: 265, dmg: 26, atkCd: 0.65, range: 30, life: 15 };
+    const s = {
+      kind, isSummon: true, x, y, hp: S.hp, maxHp: S.hp, radius: S.r, speed: S.speed, dmg: S.dmg,
+      atkCdMax: S.atkCd, atkCd: 0.4, range: S.range, life: S.life, maxLife: S.life,
+      flash: 0, empower: 0, facing: 1, walkPhase: Math.random() * 6, walkAmt: 0, actTimer: 0, spawnT: 0,
+      orbit: Math.random() * Math.PI * 2
+    };
+    state.summons.push(s);
+    addFx("magic", x, y, 0.8, { r: kind === "golem" ? 72 : 34, color: "#f472b6" });
+    spawnParticles(x, y, "#f9a8d4", kind === "golem" ? 26 : 12, 140, 5, 0.5);
+    return s;
+  }
+
+  function updateSummons(dt) {
+    const h = state.hero;
+    for (const s of state.summons) {
+      s.life -= dt; s.spawnT += dt;
+      if (s.flash > 0) s.flash -= dt;
+      if (s.empower > 0) s.empower -= dt;
+      if (s.actTimer > 0) s.actTimer -= dt;
+      s.atkCd -= dt;
+      if (s.hp <= 0 || s.life <= 0) continue;
+      const emp = s.empower > 0;
+      const tgt = nearestHostile(s.x, s.y, 700);
+      let mx = 0, my = 0;
+      if (tgt && state.mode !== "bossDown") {
+        const dd = dist(s.x, s.y, tgt.x, tgt.y);
+        const reach = s.range + tgt.radius;
+        const a = angleTo(s.x, s.y, tgt.x, tgt.y);
+        if (dd > reach - 4) { mx = Math.cos(a); my = Math.sin(a); }
+        if (Math.abs(Math.cos(a)) > 0.1) s.facing = Math.cos(a) > 0 ? 1 : -1;
+        if (dd <= reach + 8 && s.atkCd <= 0) {
+          s.atkCd = s.atkCdMax / (emp ? 1.3 : 1);
+          s.actTimer = s.kind === "golem" ? 0.45 : 0.25;
+          const mult = emp ? 1.6 : 1;
+          if (s.kind === "golem") {
+            const px = s.x + Math.cos(a) * 40, py = s.y + Math.sin(a) * 40;
+            Sound.thud();
+            damageInRadius(px, py, 105, s.dmg * mult, "#f9a8d4");
+            addFx("impact", px, py, 0.5, { r: 105, color: "#f472b6" });
+            spawnParticles(px, py, "#a78bfa", 14, 150, 5, 0.45);
+            state.shake = Math.max(state.shake, 3.5);
+          } else {
+            damageHostile(tgt, s.dmg * mult * (0.9 + Math.random() * 0.2), false, null, null, "#f9a8d4");
+            spawnParticles(tgt.x, tgt.y, emp ? "#f472b6" : "#c4b5fd", 5, 90, 3, 0.3);
+          }
+        }
+      } else {
+        s.orbit += dt * 0.7;
+        const rr = s.kind === "golem" ? 95 : 62;
+        const fx = h.x + Math.cos(s.orbit) * rr, fy = h.y + Math.sin(s.orbit) * rr * 0.7 + 20;
+        const dd = dist(s.x, s.y, fx, fy);
+        if (dd > 18) { const a = angleTo(s.x, s.y, fx, fy); mx = Math.cos(a) * Math.min(1, dd / 80); my = Math.sin(a) * Math.min(1, dd / 80); if (Math.abs(mx) > 0.1) s.facing = mx > 0 ? 1 : -1; }
       }
-      if (t.type === "cone") {
-        const dd = dist(px, py, t.x, t.y);
-        if (dd <= t.r + 18) {
-          const a = angleTo(t.x, t.y, px, py);
-          if (Math.abs(angleDiff(t.angle, a)) <= t.halfAngle + 0.12) return t;
+      for (const o of state.summons) {
+        if (o === s || o.hp <= 0) continue;
+        const dd = dist(s.x, s.y, o.x, o.y);
+        if (dd < s.radius + o.radius && dd > 0.1) { mx += (s.x - o.x) / dd * 0.6; my += (s.y - o.y) / dd * 0.6; }
+      }
+      const len = Math.hypot(mx, my);
+      const moving = len > 0.05;
+      if (moving) {
+        const sp = s.speed * (emp ? 1.3 : 1) * Math.min(1, len);
+        s.x = clamp(s.x + (mx / len) * sp * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
+        s.y = clamp(s.y + (my / len) * sp * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
+        s.walkPhase += dt * (s.kind === "golem" ? 6 : 16);
+      }
+      s.walkAmt += ((moving ? 1 : 0) - s.walkAmt) * Math.min(1, dt * 10);
+    }
+    for (let i = state.summons.length - 1; i >= 0; i--) {
+      const s = state.summons[i];
+      if (s.hp <= 0 || s.life <= 0) {
+        spawnParticles(s.x, s.y, "#f9a8d4", s.kind === "golem" ? 24 : 10, 120, 4, 0.5);
+        if (state.dragon && state.dragon.tauntTarget === s) state.dragon.tauntTarget = null;
+        state.summons.splice(i, 1);
+      }
+    }
+  }
+
+  // ---------- minions ----------
+  function spawnEnemy(type, elite, x, y) {
+    const D = ENEMY_DEFS[type];
+    const s = state.stage;
+    const hpMul = stageHpMul(s) * (elite ? 2.8 : 1);
+    const dmgMul = stageDmgMul(s) * (elite ? 1.4 : 1);
+    const arch = state.bp.archetype;
+    const e = {
+      type, elite, def: D, x, y,
+      hp: Math.round(D.hp * hpMul), maxHp: Math.round(D.hp * hpMul),
+      radius: D.r * (elite ? 1.35 : 1), scale: elite ? 1.35 : 1,
+      speed: D.speed * (1 + DIFF.stageSpeed * (s - 1)) * (elite ? 0.9 : 1),
+      dmg: D.dmg * dmgMul, atkCd: 1 + Math.random() * 1.3,
+      flash: 0, stun: 0, busy: 0, spawnT: 0, facing: 1, walkPhase: Math.random() * 6, walkAmt: 0,
+      actTimer: 0, hop: Math.random() * 6, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1 + Math.random() * 2,
+      color: arch.accent, body: arch.body, belly: arch.belly
+    };
+    state.enemies.push(e);
+    return e;
+  }
+  function spawnFromQueue() {
+    const item = state.spawnQueue.shift();
+    if (!item) return;
+    const h = state.hero;
+    let x = 0, y = 0, tries = 0;
+    do {
+      const side = Math.floor(Math.random() * 4);
+      const u = Math.random();
+      if (side === 0) { x = ARENA_PAD + 30 + u * (WORLD_W - 2 * ARENA_PAD - 60); y = ARENA_PAD + 30; }
+      else if (side === 1) { x = ARENA_PAD + 30 + u * (WORLD_W - 2 * ARENA_PAD - 60); y = WORLD_H - ARENA_PAD - 30; }
+      else if (side === 2) { x = ARENA_PAD + 30; y = ARENA_PAD + 30 + u * (WORLD_H - 2 * ARENA_PAD - 60); }
+      else { x = WORLD_W - ARENA_PAD - 30; y = ARENA_PAD + 30 + u * (WORLD_H - 2 * ARENA_PAD - 60); }
+      tries++;
+    } while (dist(x, y, h.x, h.y) < 340 && tries < 10);
+    const e = spawnEnemy(item.type, item.elite, x, y);
+    addFx("magic", x, y, 0.85, { r: e.radius * 1.8, color: "#ef4444" });
+    Sound.spawn();
+    if (item.elite) showBanner("⚠️ 精英「" + e.def.name + "」出現！", 2.2);
+  }
+  function spawnAdds(n) {
+    for (let i = 0; i < n; i++) {
+      const type = i % 2 === 0 ? "hatchling" : "slime";
+      const d = state.dragon;
+      const a = Math.random() * Math.PI * 2;
+      const x = clamp(d.x + Math.cos(a) * 180, ARENA_PAD + 30, WORLD_W - ARENA_PAD - 30);
+      const y = clamp(d.y + Math.sin(a) * 140, ARENA_PAD + 30, WORLD_H - ARENA_PAD - 30);
+      const e = spawnEnemy(type, false, x, y);
+      addFx("magic", x, y, 0.85, { r: e.radius * 1.8, color: "#ef4444" });
+    }
+    Sound.spawn();
+  }
+
+  function updateEnemies(dt) {
+    const tm = stageTeleMul(state.stage);
+    for (const e of state.enemies) {
+      if (e.hp <= 0) continue;
+      e.spawnT += dt;
+      if (e.flash > 0) e.flash -= dt;
+      if (e.actTimer > 0) e.actTimer -= dt;
+      e.hop += dt * 5.5;
+      if (e.spawnT < 0.6 || state.mode === "bossDown") continue;
+      if (e.stun > 0) { e.stun -= dt; e.walkAmt *= 0.9; continue; }
+      const tgt = nearestAlly(e.x, e.y);
+      if (!tgt) { e.walkAmt *= 0.9; continue; }
+      const tr = tgt.radius || 16;
+      const dd = dist(e.x, e.y, tgt.x, tgt.y);
+      const a = angleTo(e.x, e.y, tgt.x, tgt.y);
+      if (Math.abs(Math.cos(a)) > 0.12) e.facing = Math.cos(a) > 0 ? 1 : -1;
+      e.atkCd -= dt;
+      e.strafeT -= dt;
+      if (e.strafeT <= 0) { e.strafeT = 1.4 + Math.random() * 2; e.strafe *= -1; }
+      let mx = 0, my = 0, spd = e.speed;
+      if (e.busy > 0) {
+        e.busy -= dt;
+      } else if (e.type === "slime") {
+        const hopping = Math.sin(e.hop) > 0;
+        spd *= hopping ? 1.55 : 0.2;
+        if (dd > e.radius + tr - 2) { mx = Math.cos(a); my = Math.sin(a); }
+        if (dd <= e.radius + tr + 8 && e.atkCd <= 0) {
+          e.atkCd = e.def.atkCd; e.actTimer = 0.25;
+          damageAlly(tgt, e.dmg, e.color);
+        }
+      } else if (e.type === "dragonkin") {
+        if (dd > 78 + tr) { mx = Math.cos(a); my = Math.sin(a); }
+        else { mx = Math.cos(a + Math.PI / 2 * e.strafe) * 0.3; my = Math.sin(a + Math.PI / 2 * e.strafe) * 0.3; }
+        if (dd <= 112 * e.scale + tr && e.atkCd <= 0) {
+          e.atkCd = e.def.atkCd * (0.85 + Math.random() * 0.3);
+          e.busy = 0.75; e.actTimer = 0.75;
+          const tt = 0.62 * tm;
+          state.telegraphs.push({ type: "cone", x: e.x, y: e.y, angle: a, r: 118 * e.scale, halfAngle: 0.72,
+            timer: tt, maxTimer: tt, damage: e.dmg, color: e.color, owner: e });
+        }
+      } else if (e.type === "hatchling") {
+        if (dd < 220) { mx = -Math.cos(a); my = -Math.sin(a); }
+        else if (dd > 330) { mx = Math.cos(a); my = Math.sin(a); }
+        else { mx = Math.cos(a + Math.PI / 2 * e.strafe) * 0.8; my = Math.sin(a + Math.PI / 2 * e.strafe) * 0.8; }
+        if (dd < 440 && e.atkCd <= 0) {
+          e.atkCd = e.def.atkCd * (0.85 + Math.random() * 0.3);
+          e.actTimer = 0.35;
+          const shots = e.elite ? 3 : 1;
+          for (let k = 0; k < shots; k++) {
+            const sa = a + (k - (shots - 1) / 2) * 0.22;
+            state.enemyShots.push({ x: e.x + Math.cos(sa) * 20, y: e.y + Math.sin(sa) * 20, vx: Math.cos(sa) * 310, vy: Math.sin(sa) * 310,
+              r: 8, dmg: e.dmg, color: e.color, life: 2.4 });
+          }
+          Sound.spit();
+        }
+      } else if (e.type === "shaman") {
+        if (dd < 260) { mx = -Math.cos(a); my = -Math.sin(a); }
+        else if (dd > 390) { mx = Math.cos(a); my = Math.sin(a); }
+        else { mx = Math.cos(a + Math.PI / 2 * e.strafe) * 0.5; my = Math.sin(a + Math.PI / 2 * e.strafe) * 0.5; }
+        if (dd < 520 && e.atkCd <= 0) {
+          e.atkCd = e.def.atkCd * (0.85 + Math.random() * 0.3);
+          e.busy = 0.8; e.actTimer = 0.8;
+          const n = e.elite ? 3 : 1;
+          for (let k = 0; k < n; k++) {
+            const ox = k === 0 ? 0 : (Math.random() - 0.5) * 220, oy = k === 0 ? 0 : (Math.random() - 0.5) * 220;
+            const tt = 1.15 * tm;
+            state.telegraphs.push({ type: "circle",
+              x: clamp(tgt.x + ox, ARENA_PAD + 30, WORLD_W - ARENA_PAD - 30), y: clamp(tgt.y + oy, ARENA_PAD + 30, WORLD_H - ARENA_PAD - 30),
+              r: 62, timer: tt, maxTimer: tt, damage: e.dmg, color: e.color, owner: e });
+          }
         }
       }
-      if (t.type === "lane") {
-        const dx = px - t.x, dy = py - t.y;
-        const proj = dx * Math.cos(t.angle) + dy * Math.sin(t.angle);
-        const perp = Math.abs(-dx * Math.sin(t.angle) + dy * Math.cos(t.angle));
-        if (proj >= -20 && proj <= t.len + 20 && perp <= t.halfW + 18) return t;
+      for (const o of state.enemies) {
+        if (o === e || o.hp <= 0) continue;
+        const od = dist(e.x, e.y, o.x, o.y);
+        if (od < e.radius + o.radius && od > 0.1) { mx += (e.x - o.x) / od * 0.8; my += (e.y - o.y) / od * 0.8; }
       }
+      const len = Math.hypot(mx, my);
+      const moving = len > 0.05;
+      if (moving) {
+        e.x = clamp(e.x + (mx / len) * spd * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
+        e.y = clamp(e.y + (my / len) * spd * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
+        e.walkPhase += dt * 11;
+      }
+      e.walkAmt += ((moving ? 1 : 0) - e.walkAmt) * Math.min(1, dt * 10);
     }
-    return null;
+    state.enemies = state.enemies.filter(e => e.hp > 0);
   }
 
-  function updateHeroAI(hero, dt) {
-    const d = state.dragon;
-    let mx = 0, my = 0;
-
-    const danger = isPointInDanger(hero.x, hero.y);
-    if (danger) {
-      if (danger.type === "circle") {
-        const a = angleTo(danger.x, danger.y, hero.x, hero.y);
-        mx = Math.cos(a); my = Math.sin(a);
-      } else if (danger.type === "ring") {
-        const a = angleTo(danger.x, danger.y, hero.x, hero.y);
-        const dd = dist(hero.x, hero.y, danger.x, danger.y);
-        const dir = dd < (danger.innerR + danger.r) * 0.5 ? -1 : 1;
-        mx = Math.cos(a) * dir; my = Math.sin(a) * dir;
-      } else if (danger.type === "cone" || danger.type === "lane") {
-        const perpA = danger.angle + (hero.aiStrafeDir > 0 ? Math.PI / 2 : -Math.PI / 2);
-        mx = Math.cos(perpA); my = Math.sin(perpA);
-      }
-      if (danger.timer < 0.45 && hero.spCd <= 0) performDodge(hero, mx, my);
-    } else {
-      const distD = dist(hero.x, hero.y, d.x, d.y);
-      const angToD = angleTo(hero.x, hero.y, d.x, d.y);
-      hero.aiStrafeTimer -= dt;
-      if (hero.aiStrafeTimer <= 0) {
-        hero.aiStrafeTimer = 1.6 + Math.random() * 2.0;
-        hero.aiStrafeDir *= -1;
-      }
-
-      if (hero.id === "knight") {
-        const ideal = d.radius + 46;
-        if (distD > ideal + 16) { mx = Math.cos(angToD); my = Math.sin(angToD); }
-        else if (distD < ideal - 18) { mx = -Math.cos(angToD) * 0.5; my = -Math.sin(angToD) * 0.5; }
-        else { mx = Math.cos(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.45; my = Math.sin(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.45; }
-      } else if (hero.id === "priest") {
-        const wounded = state.heroes.filter(h => h.alive).sort((u, v) => (u.hp / u.maxHp) - (v.hp / v.maxHp))[0];
-        if (wounded && wounded.id !== hero.id && wounded.hp / wounded.maxHp < 0.75 && dist(hero.x, hero.y, wounded.x, wounded.y) > 190) {
-          const aW = angleTo(hero.x, hero.y, wounded.x, wounded.y);
-          mx = Math.cos(aW); my = Math.sin(aW);
-        } else if (distD < 220) { mx = -Math.cos(angToD); my = -Math.sin(angToD); }
-        else if (distD > 310) { mx = Math.cos(angToD); my = Math.sin(angToD); }
-        else { mx = Math.cos(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.65; my = Math.sin(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.65; }
-      } else {
-        const minR = hero.id === "archer" ? 260 : 230;
-        const maxR = hero.id === "archer" ? 355 : 320;
-        if (distD < minR) { mx = -Math.cos(angToD); my = -Math.sin(angToD); }
-        else if (distD > maxR) { mx = Math.cos(angToD); my = Math.sin(angToD); }
-        else { mx = Math.cos(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.75; my = Math.sin(angToD + Math.PI / 2 * hero.aiStrafeDir) * 0.75; }
-      }
-    }
-
-    for (const other of state.heroes) {
-      if (other === hero || !other.alive) continue;
-      const dd = dist(hero.x, hero.y, other.x, other.y);
-      if (dd < 46 && dd > 0.1) {
-        mx += (hero.x - other.x) / dd * 0.7;
-        my += (hero.y - other.y) / dd * 0.7;
-      }
-    }
-
-    const len = Math.hypot(mx, my);
-    if (len > 0.05) {
-      hero.x = clamp(hero.x + (mx / len) * hero.def.speed * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
-      hero.y = clamp(hero.y + (my / len) * hero.def.speed * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
-    }
-
-    const distD = dist(hero.x, hero.y, d.x, d.y);
-    if (hero.id === "knight") {
-      if (hero.qCd <= 0 && distD < 210) performSkillQ(hero, d.x, d.y);
-      const anyLow = state.heroes.some(h => h.alive && h.hp / h.maxHp < 0.72);
-      if (hero.eCd <= 0 && (anyLow || d.phase === 2)) performSkillE(hero, d.x, d.y);
-      if (distD <= 105 + d.radius) performAttack(hero, d.x, d.y);
-    } else if (hero.id === "priest") {
-      const deadAlly = state.heroes.some(h => !h.alive);
-      const woundedCount = state.heroes.filter(h => h.alive && h.hp / h.maxHp < 0.72).length;
-      const lowest = state.heroes.filter(h => h.alive).sort((u, v) => (u.hp / u.maxHp) - (v.hp / v.maxHp))[0];
-      if (hero.eCd <= 0 && (deadAlly || woundedCount >= 2)) performSkillE(hero, hero.x, hero.y);
-      else if (hero.qCd <= 0 && lowest && lowest.hp / lowest.maxHp < 0.8) performSkillQ(hero, lowest.x, lowest.y);
-      else if (distD <= hero.def.range + d.radius) performAttack(hero, d.x, d.y);
-    } else {
-      if (hero.eCd <= 0 && distD <= hero.def.range + 90) performSkillE(hero, d.x, d.y);
-      else if (hero.qCd <= 0 && distD <= hero.def.range + 60) performSkillQ(hero, d.x, d.y);
-      else if (distD <= hero.def.range + d.radius) performAttack(hero, d.x, d.y);
-    }
-  }
-
+  // ---------- dragon ----------
   function pickDragonTarget() {
     const d = state.dragon;
-    if (d.tauntTimer > 0 && d.tauntTarget) {
-      const t = state.heroes.find(h => h.id === d.tauntTarget && h.alive);
-      if (t) return t;
-    }
-    const alive = state.heroes.filter(h => h.alive);
-    if (!alive.length) return null;
-    alive.sort((a, b) => {
-      const da = dist(d.x, d.y, a.x, a.y) - (a.id === "knight" ? 90 : 0);
-      const db = dist(d.x, d.y, b.x, b.y) - (b.id === "knight" ? 90 : 0);
-      return da - db;
-    });
-    return alive[0];
+    if (d.tauntTimer > 0 && d.tauntTarget && d.tauntTarget.hp > 0 && state.summons.includes(d.tauntTarget)) return d.tauntTarget;
+    return state.hero.alive ? state.hero : null;
   }
 
-  function updateDragon(dt) {
-    const d = state.dragon;
+  function animateDragon(d, dt) {
     d.wingPhase += dt * (d.phase === 2 ? 6.8 : 4.5);
     d.breathPhase += dt * 3.0;
     d.tailPhase += dt * (d.phase === 2 ? 4.4 : 2.8);
     if (d.flash > 0) d.flash -= dt;
     if (d.jawOpen > 0) d.jawOpen = Math.max(0, d.jawOpen - dt * 1.8);
+  }
+
+  function dragonBarrage(d, offset) {
+    const s = state.stage;
+    const n = (d.phase === 2 ? 14 : 10) + Math.min(4, s - 1);
+    const sp = 230 + s * 12;
+    for (let i = 0; i < n; i++) {
+      const a = offset + i * Math.PI * 2 / n;
+      state.enemyShots.push({ x: d.x + Math.cos(a) * 45, y: d.y + Math.sin(a) * 45, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        r: 10, dmg: 42 * DIFF.dragonDmg * stageDmgMul(s), color: d.bp.archetype.breath, life: 4.5 });
+    }
+  }
+
+  function updateDragon(dt) {
+    const d = state.dragon;
+    const s = state.stage;
+    const dm = DIFF.dragonDmg * stageDmgMul(s);
+    const tm = DIFF.dragonTele * stageTeleMul(s);
+    const cm = DIFF.dragonCd * stageCdMul(s);
     if (d.tauntTimer > 0) d.tauntTimer -= dt;
+    if (d.barrage2 > 0) { d.barrage2 -= dt; if (d.barrage2 <= 0) dragonBarrage(d, Math.PI / 14); }
 
     const target = pickDragonTarget();
     if (!target) return;
+
+    if (d.phase === 2) {
+      d.addsTimer -= dt;
+      if (d.addsTimer <= 0) {
+        d.addsTimer = 14;
+        if (state.enemies.length < 4) { spawnAdds(2); showBanner("🐲 巨龍召喚了援軍！", 1.8); }
+      }
+    }
 
     if (d.charging) {
       d.charging.t -= dt;
       d.x = clamp(d.x + Math.cos(d.charging.angle) * d.charging.speed * dt, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40);
       d.y = clamp(d.y + Math.sin(d.charging.angle) * d.charging.speed * dt, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40);
       spawnParticles(d.x, d.y, d.bp.archetype.accent, 2, 90, 5, 0.3);
-      for (const h of state.heroes) {
-        if (h.alive && dist(d.x, d.y, h.x, h.y) < d.radius + 24 && !d.charging.hit.has(h.id)) {
-          d.charging.hit.add(h.id);
-          damageHero(h, d.phase === 2 ? 125 : 95, d.bp.archetype.breath);
+      for (const a of allies()) {
+        if (dist(d.x, d.y, a.x, a.y) < d.radius + (a.radius || 16) + 8 && !d.charging.hit.has(a)) {
+          d.charging.hit.add(a);
+          damageAlly(a, (d.phase === 2 ? 125 : 95) * dm, d.bp.archetype.breath);
         }
       }
       if (d.charging.t <= 0) d.charging = null;
@@ -1090,13 +1385,13 @@
     }
 
     const desiredAngle = angleTo(d.x, d.y, target.x, target.y);
-    d.angle += clamp(angleDiff(d.angle, desiredAngle), -2.1 * dt, 2.1 * dt);
+    d.angle += clamp(angleDiff(d.angle, desiredAngle), -2.3 * dt, 2.3 * dt);
 
     if (d.busyTimer > 0) { d.busyTimer -= dt; return; }
 
     const dd = dist(d.x, d.y, target.x, target.y);
     if (dd > 155) {
-      const sp = d.phase === 2 ? 105 : 78;
+      const sp = d.phase === 2 ? 112 : 84;
       d.x = clamp(d.x + Math.cos(d.angle) * sp * dt, ARENA_PAD + 50, WORLD_W - ARENA_PAD - 50);
       d.y = clamp(d.y + Math.sin(d.angle) * sp * dt, ARENA_PAD + 50, WORLD_H - ARENA_PAD - 50);
     }
@@ -1107,44 +1402,114 @@
       const roll = Math.random();
       const col = d.bp.archetype.breath;
 
-      if (roll < 0.30) {
-        d.jawOpen = 1; d.busyTimer = 1.15; d.attackCd = p2 ? 2.2 : 3.0;
+      if (roll < 0.26) {
+        d.jawOpen = 1; d.busyTimer = 1.05; d.attackCd = (p2 ? 2.2 : 3.0) * cm;
         const a = angleTo(d.x, d.y, target.x, target.y);
         d.angle = a;
+        const tt = (p2 ? 1.05 : 1.3) * tm;
         state.telegraphs.push({
-          type: "cone", x: d.x, y: d.y, angle: a, r: p2 ? 345 : 300, halfAngle: 0.44,
-          timer: p2 ? 1.05 : 1.3, maxTimer: p2 ? 1.05 : 1.3, damage: p2 ? 130 : 95, color: col
+          type: "cone", x: d.x, y: d.y, angle: a, r: p2 ? 360 : 310, halfAngle: 0.46,
+          timer: tt, maxTimer: tt, damage: (p2 ? 130 : 95) * dm, color: col
         });
-      } else if (roll < 0.60) {
-        d.jawOpen = 0.8; d.busyTimer = 0.7; d.attackCd = p2 ? 2.3 : 3.1;
-        const alive = state.heroes.filter(h => h.alive);
-        const count = p2 ? Math.min(4, alive.length + 1) : Math.min(3, alive.length);
+      } else if (roll < 0.50) {
+        d.jawOpen = 0.8; d.busyTimer = 0.7; d.attackCd = (p2 ? 2.3 : 3.1) * cm;
+        const count = p2 ? 5 + Math.floor(s / 2) : 3 + Math.floor((s - 1) / 2);
+        const tt = (p2 ? 1.15 : 1.38) * tm;
         for (let i = 0; i < count; i++) {
-          const h = alive[i % alive.length];
-          const ox = i >= alive.length ? (Math.random() - 0.5) * 180 : (Math.random() - 0.5) * 50;
-          const oy = i >= alive.length ? (Math.random() - 0.5) * 180 : (Math.random() - 0.5) * 50;
+          const spread = i === 0 ? 0 : 90 + Math.random() * 150;
+          const ang = Math.random() * Math.PI * 2;
           state.telegraphs.push({
             type: "circle",
-            x: clamp(h.x + ox, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40),
-            y: clamp(h.y + oy, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40),
-            r: p2 ? 78 : 68, timer: p2 ? 1.15 : 1.38, maxTimer: p2 ? 1.15 : 1.38, damage: p2 ? 115 : 85, color: col
+            x: clamp(target.x + Math.cos(ang) * spread, ARENA_PAD + 40, WORLD_W - ARENA_PAD - 40),
+            y: clamp(target.y + Math.sin(ang) * spread, ARENA_PAD + 40, WORLD_H - ARENA_PAD - 40),
+            r: p2 ? 78 : 70, timer: tt + i * 0.06, maxTimer: tt + i * 0.06, damage: (p2 ? 115 : 85) * dm, color: col
           });
         }
-      } else if (roll < 0.82) {
-        d.jawOpen = 0.9; d.busyTimer = 0.9; d.attackCd = p2 ? 2.4 : 3.2;
+      } else if (roll < 0.68) {
+        d.jawOpen = 0.9; d.busyTimer = 0.9; d.attackCd = (p2 ? 2.4 : 3.2) * cm;
+        const tt = (p2 ? 1.1 : 1.35) * tm;
         state.telegraphs.push({
-          type: "ring", x: d.x, y: d.y, r: p2 ? 295 : 255, innerR: 88,
-          timer: p2 ? 1.1 : 1.35, maxTimer: p2 ? 1.1 : 1.35, damage: p2 ? 115 : 85, color: d.bp.archetype.accent
+          type: "ring", x: d.x, y: d.y, r: p2 ? 305 : 265, innerR: 88,
+          timer: tt, maxTimer: tt, damage: (p2 ? 115 : 85) * dm, color: d.bp.archetype.accent
         });
-      } else {
-        d.jawOpen = 1; d.busyTimer = 1.1; d.attackCd = p2 ? 2.5 : 3.3;
+      } else if (roll < 0.85) {
+        d.jawOpen = 1; d.busyTimer = 1.0; d.attackCd = (p2 ? 2.5 : 3.3) * cm;
         const a = angleTo(d.x, d.y, target.x, target.y);
         d.angle = a;
+        const tt = (p2 ? 0.95 : 1.2) * tm;
         state.telegraphs.push({
-          type: "lane", x: d.x, y: d.y, angle: a, len: 390, halfW: 54,
-          timer: p2 ? 0.95 : 1.2, maxTimer: p2 ? 0.95 : 1.2, damage: p2 ? 125 : 95, color: col, isCharge: true
+          type: "lane", x: d.x, y: d.y, angle: a, len: 420, halfW: 56,
+          timer: tt, maxTimer: tt, damage: (p2 ? 125 : 95) * dm, color: col, isCharge: true
         });
+      } else {
+        d.jawOpen = 1; d.busyTimer = 0.8; d.attackCd = (p2 ? 2.4 : 3.2) * cm;
+        Sound.roar();
+        dragonBarrage(d, Math.random() * Math.PI);
+        if (p2) d.barrage2 = 0.5;
+        spawnFloat(d.x, d.y - 70, "元素彈幕！", "#fecaca", 15);
       }
+    }
+  }
+
+  // ---------- stage flow ----------
+  function startSub(sub) {
+    state.sub = sub; state.mode = "intro"; state.modeTimer = 1.7;
+    state.enemies = []; state.enemyShots = []; state.telegraphs = [];
+    const s = state.stage;
+    if (sub <= 3) {
+      state.spawnQueue = buildWave(s, sub);
+      state.waveTotal = state.spawnQueue.length;
+      state.spawnTimer = 0;
+      showBanner("⚔️ 第 " + s + " 關 " + s + "-" + sub + "｜" + SUB_NAMES[sub - 1] + "（敵人 " + state.waveTotal + " 隻）", 2.4);
+    } else {
+      state.spawnQueue = []; state.waveTotal = 0;
+      state.dragon = makeDragon(state.bp, s);
+      state.modeTimer = 2.2;
+      Sound.roar(); state.shake = 12;
+      showBanner("🐉 " + s + "-BOSS｜" + state.bp.fullName + " 降臨！（" + state.bp.horn.label + " · " + state.bp.wing.label + " · " + state.bp.tail.label + "）", 3.2);
+    }
+  }
+
+  function clearSub() {
+    const h = state.hero, s = state.stage, sub = state.sub;
+    state.mode = "clear"; state.modeTimer = 2.8;
+    state.telegraphs = []; state.enemyShots = [];
+    const heal = Math.round(h.maxHp * (sub === 3 ? 0.4 : 0.25));
+    healHero(h, h, heal);
+    healSparkles(h, 9);
+    h.qCd = Math.min(h.qCd, 1.5); h.spCd = 0;
+    Sound.clear();
+    showBanner("✅ " + s + "-" + sub + " 清除！回復生命｜下一關：" + (sub === 3 ? s + "-BOSS 巨龍戰" : s + "-" + (sub + 1)), 2.6);
+  }
+
+  function updateFlow(dt) {
+    if (state.modeTimer > 0) state.modeTimer -= dt;
+    if (state.mode === "intro" && state.modeTimer <= 0) state.mode = "fight";
+    else if (state.mode === "clear" && state.modeTimer <= 0) { startSub(state.sub + 1); return false; }
+    else if (state.mode === "bossDown" && state.modeTimer <= 0) { endStage(true); return true; }
+    else if (state.mode === "dead" && state.modeTimer <= 0) { endStage(false); return true; }
+    if (state.mode === "fight" && state.sub <= 3) {
+      state.spawnTimer -= dt;
+      const alive = state.enemies.length;
+      const cap = Math.min(9, 4 + state.stage + (state.sub === 3 ? 1 : 0));
+      if (state.spawnQueue.length && state.spawnTimer <= 0 && alive < cap) {
+        spawnFromQueue();
+        if (state.spawnQueue.length && Math.random() < 0.5 && alive + 1 < cap) spawnFromQueue();
+        state.spawnTimer = 0.55 + Math.random() * 0.55;
+      }
+      if (!state.spawnQueue.length && state.enemies.length === 0 && state.hero.alive) clearSub();
+    }
+    return false;
+  }
+
+  function resolveTelegraph(t) {
+    for (const a of allies()) {
+      const dd = dist(a.x, a.y, t.x, t.y);
+      let hit = false;
+      if (t.type === "circle") hit = dd <= t.r + 14;
+      else if (t.type === "ring") hit = dd >= t.innerR - 12 && dd <= t.r + 14;
+      else if (t.type === "cone") hit = dd <= t.r + 14 && (dd < 10 || Math.abs(angleDiff(t.angle, angleTo(t.x, t.y, a.x, a.y))) <= t.halfAngle + 0.06);
+      if (hit) damageAlly(a, t.damage, t.color);
     }
   }
 
@@ -1157,103 +1522,131 @@
       if (state.bannerTimer <= 0) document.getElementById("bossBanner").classList.remove("show");
     }
 
-    const controlled = state.heroes.find(h => h.id === state.controlledId) || state.heroes[0];
-    for (const h of state.heroes) {
-      if (h.atkCd > 0) h.atkCd = Math.max(0, h.atkCd - dt);
-      if (h.qCd > 0) h.qCd = Math.max(0, h.qCd - dt);
-      if (h.eCd > 0) h.eCd = Math.max(0, h.eCd - dt);
-      if (h.spCd > 0) h.spCd = Math.max(0, h.spCd - dt);
-      if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
-      if (h.guardTimer > 0) h.guardTimer = Math.max(0, h.guardTimer - dt);
-      if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
-      if (h.shieldTimer > 0) {
-        h.shieldTimer -= dt;
-        if (h.shieldTimer <= 0) h.shield = 0;
+    const h = state.hero;
+    if (h.atkCd > 0) h.atkCd = Math.max(0, h.atkCd - dt);
+    if (h.qCd > 0) h.qCd = Math.max(0, h.qCd - dt);
+    if (h.eCd > 0) h.eCd = Math.max(0, h.eCd - dt);
+    if (h.spCd > 0) h.spCd = Math.max(0, h.spCd - dt);
+    if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
+    if (h.guardTimer > 0) h.guardTimer = Math.max(0, h.guardTimer - dt);
+    if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
+    if (h.shieldTimer > 0) {
+      h.shieldTimer -= dt;
+      if (h.shieldTimer <= 0) h.shield = 0;
+    }
+    if (h.alive) {
+      let mx = 0, my = 0;
+      if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+      if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+      if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+      if (joy.active) { mx += joy.dx; my += joy.dy; }
+      const len = Math.hypot(mx, my);
+      if (len > 0.05) {
+        h.x = clamp(h.x + (mx / len) * h.def.speed * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
+        h.y = clamp(h.y + (my / len) * h.def.speed * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
       }
-      if (!h.alive) continue;
-
-      if (h === controlled) {
-        let mx = 0, my = 0;
-        if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
-        if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
-        if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
-        if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
-        if (joy.active) { mx += joy.dx; my += joy.dy; }
-        const len = Math.hypot(mx, my);
-        if (len > 0.05) {
-          h.x = clamp(h.x + (mx / len) * h.def.speed * dt, ARENA_PAD, WORLD_W - ARENA_PAD);
-          h.y = clamp(h.y + (my / len) * h.def.speed * dt, ARENA_PAD, WORLD_H - ARENA_PAD);
-        }
-        if (joy.active || touchAttackHeld) h.aim = angleTo(h.x, h.y, state.dragon.x, state.dragon.y);
-        else h.aim = angleTo(h.x, h.y, mouse.worldX, mouse.worldY);
-        if (mouse.down || touchAttackHeld) {
-          performAttack(h, touchAttackHeld ? state.dragon.x : mouse.worldX, touchAttackHeld ? state.dragon.y : mouse.worldY);
-        }
-      } else {
-        updateHeroAI(h, dt);
+      const ap = aimPoint(h);
+      if (joy.active || touchAttackHeld) h.aim = angleTo(h.x, h.y, ap.x, ap.y);
+      else h.aim = angleTo(h.x, h.y, mouse.worldX, mouse.worldY);
+      if (mouse.down || touchAttackHeld) {
+        performAttack(h, touchAttackHeld ? ap.x : mouse.worldX, touchAttackHeld ? ap.y : mouse.worldY);
       }
     }
 
-    updateDragon(dt);
+    if (updateFlow(dt)) return;
 
     const d = state.dragon;
+    if (d) {
+      animateDragon(d, dt);
+      if (state.mode === "fight" && d.hp > 0) updateDragon(dt);
+    }
+    updateEnemies(dt);
+    updateSummons(dt);
+
     for (let i = state.projectiles.length - 1; i >= 0; i--) {
       const p = state.projectiles[i];
+      if (p.homing) {
+        const t = nearestHostile(p.x, p.y, 320);
+        if (t) {
+          const cur = Math.atan2(p.vy, p.vx), want = angleTo(p.x, p.y, t.x, t.y);
+          const na = cur + clamp(angleDiff(cur, want), -5 * dt, 5 * dt);
+          const sp = Math.hypot(p.vx, p.vy);
+          p.vx = Math.cos(na) * sp; p.vy = Math.sin(na) * sp;
+        }
+      }
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
       if (p.life <= 0 || p.x < 0 || p.x > WORLD_W || p.y < 0 || p.y > WORLD_H) {
         state.projectiles.splice(i, 1);
         continue;
       }
-      if (!p.pierced && dist(p.x, p.y, d.x, d.y) <= p.r + d.radius) {
-        damageDragon(p.owner, p.dmg, !!p.crit, p.x, p.y);
+      let consumed = false;
+      for (const t of hostiles()) {
+        if (p.hitSet && p.hitSet.has(t)) continue;
+        if (dist(p.x, p.y, t.x, t.y) > p.r + t.radius) continue;
+        damageHostile(t, p.dmg, !!p.crit, p.x, p.y);
         spawnParticles(p.x, p.y, p.color, p.splash ? 20 : 8, p.splash ? 180 : 110, p.splash ? 6 : 4, 0.4);
         if (p.splash) {
+          damageInRadius(p.x, p.y, p.splash, p.dmg * 0.7, "#fdba74", t);
           state.zones.push({ kind: "ring", x: p.x, y: p.y, r: p.splash, life: 0.45, maxLife: 0.45, color: "#f97316" });
-          addFx("explosion", p.x, p.y, .55, {r:p.splash,color:"#f97316"});
+          addFx("explosion", p.x, p.y, .55, { r: p.splash, color: "#f97316" });
           state.shake = Math.max(state.shake, 5);
         }
-        if (p.kind === "snipe") {
-          p.pierced = true;
-          p.life = Math.min(p.life, .24);
-          const a = Math.atan2(p.vy,p.vx);
-          addFx("beam", p.x-Math.cos(a)*100, p.y-Math.sin(a)*100,.3,
-            {x2:p.x+Math.cos(a)*120,y2:p.y+Math.sin(a)*120,color:"#86efac"});
-        } else state.projectiles.splice(i, 1);
+        if (p.pierce) {
+          if (!p.hitSet.size) {
+            const a = Math.atan2(p.vy, p.vx);
+            addFx("beam", p.x - Math.cos(a) * 100, p.y - Math.sin(a) * 100, .3,
+              { x2: p.x + Math.cos(a) * 120, y2: p.y + Math.sin(a) * 120, color: "#86efac" });
+          }
+          p.hitSet.add(t);
+          p.dmg *= 0.85;
+        } else { consumed = true; }
+        break;
       }
+      if (consumed) state.projectiles.splice(i, 1);
+    }
+
+    for (let i = state.enemyShots.length - 1; i >= 0; i--) {
+      const s = state.enemyShots[i];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      let gone = s.life <= 0 || s.x < ARENA_PAD - 40 || s.x > WORLD_W - ARENA_PAD + 40 || s.y < ARENA_PAD - 40 || s.y > WORLD_H - ARENA_PAD + 40;
+      if (!gone) {
+        for (const a of allies()) {
+          if (dist(s.x, s.y, a.x, a.y) <= s.r + (a.radius || 16)) {
+            if (a === h && h.invuln > 0) continue;
+            damageAlly(a, s.dmg, s.color);
+            spawnParticles(s.x, s.y, s.color, 8, 110, 4, 0.35);
+            gone = true; break;
+          }
+        }
+      }
+      if (gone) state.enemyShots.splice(i, 1);
     }
 
     for (let i = state.telegraphs.length - 1; i >= 0; i--) {
       const t = state.telegraphs[i];
+      if (t.owner && t.owner.hp <= 0) { state.telegraphs.splice(i, 1); continue; }
       t.timer -= dt;
       if (t.timer <= 0) {
         if (t.type === "lane" && t.isCharge) {
-          Sound.roar();
-          d.charging = { angle: t.angle, speed: 680, t: t.len / 680, hit: new Set() };
+          if (d && d.hp > 0) {
+            Sound.roar();
+            d.charging = { angle: t.angle, speed: 720, t: t.len / 720, hit: new Set() };
+          }
         } else {
           Sound.boom();
-          state.shake = Math.max(state.shake, 6);
-          if (t.type === "circle") {
-            spawnParticles(t.x, t.y, t.color, 18, 170, 5.5, 0.5);
-            state.heroes.forEach(h => { if (h.alive && dist(h.x, h.y, t.x, t.y) <= t.r + 14) damageHero(h, t.damage, t.color); });
-          } else if (t.type === "ring") {
-            spawnParticles(t.x, t.y, t.color, 26, 220, 6, 0.55);
-            state.heroes.forEach(h => {
-              const dd = dist(h.x, h.y, t.x, t.y);
-              if (h.alive && dd >= t.innerR - 12 && dd <= t.r + 14) damageHero(h, t.damage, t.color);
-            });
-          } else if (t.type === "cone") {
-            for (let k = 0; k < 28; k++) {
+          state.shake = Math.max(state.shake, t.owner ? 3 : 6);
+          if (t.type === "circle") spawnParticles(t.x, t.y, t.color, 18, 170, 5.5, 0.5);
+          else if (t.type === "ring") spawnParticles(t.x, t.y, t.color, 26, 220, 6, 0.55);
+          else if (t.type === "cone") {
+            const n = t.owner ? 10 : 28;
+            for (let k = 0; k < n; k++) {
               const a = t.angle + (Math.random() - 0.5) * t.halfAngle * 2;
-              const rr = 45 + Math.random() * t.r;
+              const rr = (t.owner ? 15 : 45) + Math.random() * t.r;
               spawnParticles(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr, t.color, 1, 90, 6.5, 0.45);
             }
-            state.heroes.forEach(h => {
-              if (!h.alive) return;
-              const dd = dist(h.x, h.y, t.x, t.y);
-              const a = angleTo(t.x, t.y, h.x, h.y);
-              if (dd <= t.r + 14 && Math.abs(angleDiff(t.angle, a)) <= t.halfAngle + 0.06) damageHero(h, t.damage, t.color);
-            });
           }
+          resolveTelegraph(t);
         }
         state.telegraphs.splice(i, 1);
       }
@@ -1270,18 +1663,36 @@
           const ry = z.y + (Math.random() - 0.5) * z.r * 1.4;
           spawnParticles(rx, ry, z.color, z.kind === "meteorStorm" ? 8 : 3, 130, z.kind === "meteorStorm" ? 5 : 3, 0.4);
           if (z.kind === "meteorStorm") addFx("meteor", rx, ry, .38);
-          if (dist(z.x, z.y, d.x, d.y) <= z.r + d.radius) {
-            damageDragon(z.owner, z.kind === "meteorStorm" ? 95 : 58, z.kind === "meteorStorm", rx, ry);
+          for (const t of hostiles()) {
+            if (dist(z.x, z.y, t.x, t.y) <= z.r + t.radius) {
+              damageHostile(t, z.kind === "meteorStorm" ? 95 : 58, z.kind === "meteorStorm", t.isDragon ? rx : null, t.isDragon ? ry : null);
+            }
           }
         }
       } else if (z.kind === "sanctuary") {
         z.tick -= dt;
         if (z.tick <= 0) {
           z.tick = 0.65;
-          state.heroes.forEach(h => { if (h.alive && dist(h.x, h.y, z.x, z.y) <= z.r) healHero(z.owner, h, 42, false); });
+          if (h.alive && dist(h.x, h.y, z.x, z.y) <= z.r) healHero(h, h, 46);
+          damageInRadius(z.x, z.y, z.r, 30, "#fde047");
         }
       }
       if (z.life <= 0) state.zones.splice(i, 1);
+    }
+
+    for (let i = state.pickups.length - 1; i >= 0; i--) {
+      const pk = state.pickups[i];
+      pk.life -= dt;
+      const pd = dist(pk.x, pk.y, h.x, h.y);
+      if (h.alive && (state.mode === "clear" || pd < 120)) {
+        const a = angleTo(pk.x, pk.y, h.x, h.y), sp = state.mode === "clear" ? 520 : 260;
+        pk.x += Math.cos(a) * sp * dt; pk.y += Math.sin(a) * sp * dt;
+      }
+      if (h.alive && pd < 30) {
+        healHero(h, h, h.maxHp * pk.amount);
+        Sound.pickup();
+        state.pickups.splice(i, 1);
+      } else if (pk.life <= 0) state.pickups.splice(i, 1);
     }
 
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -1295,8 +1706,15 @@
       if (f.life <= 0) state.floats.splice(i, 1);
     }
 
-    const targetCamX = controlled.x * 0.65 + d.x * 0.35;
-    const targetCamY = controlled.y * 0.65 + d.y * 0.35;
+    let fx = h.x, fy = h.y - 80;
+    if (d && d.hp > 0) { fx = d.x; fy = d.y; }
+    else if (state.enemies.length) {
+      fx = 0; fy = 0;
+      for (const e of state.enemies) { fx += e.x; fy += e.y; }
+      fx /= state.enemies.length; fy /= state.enemies.length;
+    }
+    const targetCamX = h.x * 0.68 + fx * 0.32;
+    const targetCamY = h.y * 0.68 + fy * 0.32;
     state.camX += (targetCamX - state.camX) * Math.min(1, dt * 6);
     state.camY += (targetCamY - state.camY) * Math.min(1, dt * 6);
     updateVisuals(dt);
@@ -1489,7 +1907,9 @@
     if (!state) return;
     updateView();
     if (!mouse.used) {
-      mouse.worldX = state.dragon.x; mouse.worldY = state.dragon.y;
+      const t = nearestHostile(state.hero.x, state.hero.y);
+      mouse.worldX = t ? t.x : state.hero.x + Math.cos(state.hero.aim) * 200;
+      mouse.worldY = t ? t.y : state.hero.y + Math.sin(state.hero.aim) * 200;
       return;
     }
     const v = (mouse.y - V.oy) / (FLOOR_TILT * V.zoom);
@@ -1618,7 +2038,8 @@
     mage: { hair: ["#c4b5fd", "#8b5cf6", "#4c1d95"], eye: "#7c3aed", skin: "#ffe2c6", seed: 0 },
     knight: { hair: ["#b77945", "#78502f", "#3f291e"], eye: "#2563eb", skin: "#f6d0ae", seed: 1.3 },
     archer: { hair: ["#f59e62", "#c85d32", "#7c2d12"], eye: "#047857", skin: "#ffe0bd", seed: 2.1 },
-    priest: { hair: ["#fff7d6", "#f5d98b", "#c79b45"], eye: "#0e7490", skin: "#ffe8d2", seed: 3.4 }
+    priest: { hair: ["#fff7d6", "#f5d98b", "#c79b45"], eye: "#0e7490", skin: "#ffe8d2", seed: 3.4 },
+    summoner: { hair: ["#e0f7ff", "#7dd3fc", "#0e7490"], eye: "#db2777", skin: "#fde3cf", seed: 4.2 }
   };
 
   function drawLongsword(x, y, angle) {
@@ -1692,6 +2113,17 @@
       ctx.restore();
       path("M -12,-70 C -33,-76 -36,-53 -32,-39 C -25,-47 -23,-40 -22,-34 C -12,-43 -8,-54 -6,-60 Z",
         lg(-33,-65,-10,-40,art.hair[0],art.hair[1],art.hair[2]), INK, 1.5);
+    } else if (id === "summoner") {
+      // Spirit-silk cape and the back of the hood.
+      ctx.save(); ctx.translate(flutter * .15, 0);
+      path("M -11,-44 Q -27,-30 -29,-6 Q -16,-11 -8,-6 Q 2,-12 12,-8 L 13,-40 Z",
+        lg(-28,-40,12,-6,"#7e22ce","#4c1d95","#1e1b4b"), INK, 1.6);
+      strokePts([-27,-9,-17,-10,-8,-7], "#f472b6", 1.8);
+      ctx.restore();
+      path("M -21,-46 C -29,-72 -13,-89 2,-89 C 20,-89 30,-72 23,-46 Q 2,-37 -21,-46 Z",
+        lg(-24,-88,24,-44,"#6d28d9","#3b0764","#1e1033"), INK, 1.6);
+      path("M -14,-60 C -22,-50 -21,-36 -17,-28 L -11,-34 Q -12,-46 -8,-56 Z",
+        lg(-20,-60,-8,-28,art.hair[0],art.hair[1],art.hair[2]), INK, 1.2);
     } else {
       path("M -12,-72 C -27,-65 -23,-38 -24,-25 Q -12,-21 -6,-29 L 13,-28 Q 23,-40 16,-68 Z",
         lg(-23,-70,18,-25,art.hair[0],art.hair[1],art.hair[2]), INK, 1.5);
@@ -1705,9 +2137,9 @@
       const hx = side * 6;
       const fx = hx + step;
       const fy = -3 - lift;
-      const legColor = id === "knight" ? "#94a3b8" : id === "archer" ? "#594333" : id === "mage" ? "#4c1d95" : "#e7dcc5";
+      const legColor = id === "knight" ? "#94a3b8" : id === "archer" ? "#594333" : id === "mage" ? "#4c1d95" : id === "summoner" ? "#3b1d5a" : "#e7dcc5";
       limb([hx,-23 + bob, hx + step * .45,-12, fx,fy-3], legColor, 7);
-      const boot = id === "knight" ? "#cbd5e1" : id === "priest" ? "#c99a3d" : id === "mage" ? "#3b2863" : "#784522";
+      const boot = id === "knight" ? "#cbd5e1" : id === "priest" ? "#c99a3d" : id === "mage" ? "#3b2863" : id === "summoner" ? "#831843" : "#784522";
       path("M -4,-8 L 4,-8 L 4,-3 Q 9,-3 10,1 Q 9,4 -5,3 Z", null, null);
       ctx.save(); ctx.translate(fx, fy);
       path("M -4,-8 L 4,-8 L 4,-3 Q 9,-3 10,1 Q 9,4 -5,3 Z",
@@ -1719,7 +2151,7 @@
     // Back arm.
     ctx.save(); ctx.translate(0, bob);
     const backSwing = -swing * 5;
-    const rearColor = id === "knight" ? "#64748b" : id === "archer" ? "#365f3d" : id === "mage" ? "#5b21b6" : "#d6cbb4";
+    const rearColor = id === "knight" ? "#64748b" : id === "archer" ? "#365f3d" : id === "mage" ? "#5b21b6" : id === "summoner" ? "#5b21b6" : "#d6cbb4";
     limb([-10,-39,-16 + backSwing * .5,-30,-15 + backSwing,-23], rearColor, 7);
     ell(-15 + backSwing,-22,3.5,3.5,id === "knight" ? "#cbd5e1" : art.skin,INK,1.1);
 
@@ -1751,6 +2183,19 @@
       path("M -14,-43 Q 0,-36 14,-43 L 18,-34 Q 0,-27 -18,-34 Z", "#4c1d95", INK, 1.3);
       star(0,-15,3.4,"#fde68a");
       strokePts([-18,-11,-13,-27,-11,-40], "rgba(245,208,255,.75)", 1.3);
+    } else if (id === "summoner") {
+      path("M -10,-43 Q 0,-47 10,-43 L 13,-28 Q 17,-15 22,-6 Q 10,-2 0,-4 Q -12,-2 -22,-6 Q -16,-17 -13,-28 Z",
+        lg(-20,-40,22,-6,"#8b5cf6","#4c1d95","#1e1033"), INK, 1.6);
+      path("M -4,-40 L 4,-40 L 8,-4 L -8,-4 Z", lg(0,-40,0,-4,"#db2777","#831843"), null);
+      strokePts([-20,-7,-8,-5,0,-5,10,-4,20,-7], "#f9a8d4", 2.2);
+      strokePts([-12,-26,12,-26], "#f472b6", 2.6);
+      const rp = .55 + .45 * Math.sin(t * 4);
+      glowAt(0,-15,11,"#f472b6",.55 * rp);
+      ctx.beginPath(); ctx.arc(0,-15,4.2,0,Math.PI*2); ctx.strokeStyle = "#fbcfe8"; ctx.lineWidth = 1.2; ctx.stroke();
+      poly([0,-19.5,1.4,-15,0,-10.5,-1.4,-15], "#fdf2f8", null);
+      path("M -14,-43 Q 0,-36 14,-43 L 17,-35 Q 0,-28 -17,-35 Z", "#2e1065", INK, 1.2);
+      ell(0,-34,2.6,2.6,"#f472b6",INK,.8);
+      strokePts([-17,-11,-12,-27,-10,-40], "rgba(244,114,182,.6)", 1.3);
     } else {
       path("M -10,-43 Q 0,-47 10,-43 L 13,-28 Q 18,-14 24,-6 Q 11,-2 0,-4 Q -13,-2 -24,-6 Q -17,-17 -13,-28 Z",
         lg(-21,-40,22,-7,"#ffffff","#f5f0df","#b9ae98"), INK, 1.6);
@@ -1842,6 +2287,15 @@
       path("M -14,-48 Q -14,-70 2,-71 Q 16,-69 16,-49",null,"#bbf7d0",1);
       path("M -12,-73 Q -24,-91 -29,-87 Q -27,-74 -15,-69 Z", "#fef3c7",INK,1.1);
       strokePts([-14,-71,-26,-85],"#d97706",1);
+    } else if (id === "summoner") {
+      // Hood frame with spirit horns and a soul gem.
+      path("M -21,-45 C -27,-70 -12,-88 2,-88 C 19,-88 29,-70 23,-45 L 17,-48 C 20,-64 13,-76 2,-76 C -10,-76 -17,-65 -15,-48 Z",
+        lg(-24,-88,24,-45,"#8b5cf6","#5b21b6","#2e1065"), INK, 1.6);
+      strokePts([-16,-50,-14,-66,-6,-74,2,-75,11,-74,17,-66,18,-50], "#f472b6", 1.6);
+      path("M -10,-84 Q -20,-96 -15,-104 Q -10,-94 -4,-87 Z", lg(-18,-104,-4,-84,"#fdf2f8","#f472b6","#9d174d"), INK, 1.1);
+      path("M 12,-84 Q 22,-96 18,-104 Q 12,-94 6,-87 Z", lg(6,-104,22,-84,"#fdf2f8","#f472b6","#9d174d"), INK, 1.1);
+      glowAt(2,-80,11,"#f472b6",.5 + .2 * Math.sin(t * 5));
+      poly([2,-84,5.5,-80,2,-75.5,-1.5,-80], "#67e8f9", "#9d174d", 1);
     } else {
       ctx.beginPath(); ctx.ellipse(0,-84 + Math.sin(t*3)*1.2,15,4.5,0,0,Math.PI*2);
       glowAt(0,-84,24,"#fde047",.45);
@@ -1889,6 +2343,32 @@
       ell(bx,-32,3.3,3.3,art.skin,INK,1);
       ell(stringX,-31,3,3,art.skin,INK,1);
       ell(10,-39,6,4.5,"#8b572f",INK,1.2);
+    } else if (id === "summoner") {
+      const raise = acting ? Math.sin(ap*Math.PI) * (cast ? 13 : 7) : 0;
+      const sx = 22, sy = -28-raise, top = -68-raise;
+      // Floating grimoire on the off-hand side; pages flare when casting.
+      ctx.save(); ctx.translate(-25,-36+Math.sin(t*2.6)*2.5); ctx.rotate(-.12 + (cast ? Math.sin(ap*Math.PI)*.3 : 0));
+      if (acting) glowAt(0,2,24,"#f472b6",.65*Math.sin(ap*Math.PI));
+      poly([-9,-4,0,-2,9,-4,9,8,0,10,-9,8], "#581c87", INK, 1.2);
+      poly([-8,-5,0,-3,0,7,-8,5], "#fdf4ff", null);
+      poly([8,-5,0,-3,0,7,8,5], "#f5e8ff", null);
+      strokePts([-6,-1,-2,0], "#db2777", .9); strokePts([2,0,6,-1], "#db2777", .9);
+      star(-4,3,1.8,"#f472b6"); star(4,3,1.8,"#22d3ee");
+      if (cast) for (let i = 0; i < 3; i++) { const a = t*7 + i*2.094; star(Math.cos(a)*14, -6+Math.sin(a)*5, 2.4, i ? "#f9a8d4" : "#67e8f9", a); }
+      ctx.restore();
+      limb([hx0,hy0,15,-30-raise*.4,sx,sy], "#6d28d9", 8);
+      ell(sx-1,sy,5,4.5,"#f472b6",INK,1);
+      strokePts([sx+2,-2,sx+2,top], INK, 6);
+      strokePts([sx+2,-2,sx+2,top], "#3f2a4f", 3.4);
+      strokePts([sx+1,-10,sx+1,top+3], "#8b6aa8", 1);
+      ctx.save(); ctx.translate(sx+2, top);
+      path("M 0,0 C -12,-2 -15,-14 -8,-22 C -10,-14 -6,-7 2,-5 Z", lg(-14,-22,2,0,"#fdf2f8","#c084fc","#6b21a8"), INK, 1.2);
+      const pulse = 1 + Math.sin(t*5)*.1 + (acting ? .35 : 0);
+      glowAt(1,-12,(acting?27:18)*pulse,"#f472b6",.85);
+      ell(1,-12,5.5*pulse,5.5*pulse,lg(-4,-17,6,-7,"#ffffff","#fbcfe8","#db2777"),"#831843",1.1);
+      for (let i = 0; i < 3; i++) { const a = t*3 + i*2.094; ell(1+Math.cos(a)*11,-12+Math.sin(a)*5,1.8,1.8,i === 0 ? "#67e8f9" : "#f9a8d4",null); }
+      ctx.restore();
+      ell(sx+1,sy,3.4,3.4,art.skin,INK,1);
     } else {
       const raise = acting ? Math.sin(ap*Math.PI) * (cast ? 12 : 6) : 0;
       const sx = 22, sy = -28-raise;
@@ -1979,6 +2459,8 @@
     if (h.id === "mage") {
       if (kind !== "attack") addFx("magic",h.x,h.y,.75,{owner:h,follow:true,r:kind==="e"?53:40,color:kind==="q"?"#fb923c":"#c084fc"});
       else if (!state.fx.some(f=>f.kind==="magic" && f.owner===h)) addFx("magic",h.x,h.y,.35,{owner:h,follow:true,r:27,color:"#a855f7"});
+    } else if (h.id === "summoner" && kind !== "attack") {
+      addFx("magic",h.x,h.y,.8,{owner:h,follow:true,r:kind==="e"?58:42,color:kind==="q"?"#c4b5fd":"#f472b6"});
     }
   }
 
@@ -2077,7 +2559,7 @@
   function drawProp(o) {
     const p=proj(o.x,o.y);
     if(p.x < -100 || p.x > viewW+100 || p.y < -30 || p.y > viewH+180)return;
-    const accent=state.dragon.bp.archetype.accent;
+    const accent=state.bp.archetype.accent;
     groundShadow(o.x+8,o.y+3,30,13);
     ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.s,p.s);
     if(o.type==="pillar") {
@@ -2107,7 +2589,7 @@
   }
 
   function drawArena() {
-    const arch=state.dragon.bp.archetype;
+    const arch=state.bp.archetype;
     const bg=ctx.createLinearGradient(0,0,0,viewH);
     bg.addColorStop(0,"#090d1b");bg.addColorStop(.55,"#151a2c");bg.addColorStop(1,"#0b0e18");
     ctx.fillStyle=bg;ctx.fillRect(0,0,viewW,viewH);
@@ -2298,7 +2780,8 @@
     const arch=d.bp.archetype;
     groundShadow(d.x+5,d.y+5,125*d.bp.scale,48*d.bp.scale);
     const hover=22+Math.sin(d.wingPhase)*4;
-    ctx.save();
+    const deadFade=d.hp<=0?clamp(state.modeTimer/1.8,0,1):1;
+    ctx.save();ctx.globalAlpha*=deadFade;
     ctx.translate(p.x,p.y-hover*p.s);
     ctx.scale(p.s,p.s);
     // The original dragon renderer translates by d.x/d.y itself.
@@ -2308,7 +2791,7 @@
     ctx.restore();
 
     // Volumetric shading and elemental rim light.
-    ctx.save();ctx.translate(p.x,p.y-hover*p.s);ctx.scale(p.s*d.bp.scale,p.s*d.bp.scale);
+    ctx.save();ctx.globalAlpha*=deadFade;ctx.translate(p.x,p.y-hover*p.s);ctx.scale(p.s*d.bp.scale,p.s*d.bp.scale);
     ctx.rotate(d.angle);
     const body=ctx.createRadialGradient(-12,-14,4,-6,0,49);
     body.addColorStop(0,"rgba(255,255,255,.28)");
@@ -2362,7 +2845,7 @@
     ctx.restore();
 
     ctx.save();
-    const labelY=p.y-(h.id==="mage"?110:104)*heroScale;
+    const labelY=p.y-(h.id==="mage"?110:h.id==="summoner"?112:104)*heroScale;
     const fs=Math.max(11,12*Math.min(1,p.s));
     ctx.font="bold "+fs+"px sans-serif";ctx.textAlign="center";
     const label=!h.alive?h.def.name+"・倒地":(controlled?"★ ":"")+h.def.name;
@@ -2484,6 +2967,23 @@
       ell(0,0,16,15,lg(-12,-12,12,12,"#fef9c3","#fb923c","#dc2626"),"#f97316",1.2);
       ell(3,-2,8,8,"#fff7cc",null);
       ctx.restore();
+    } else if(kind==="spirit") {
+      if(p.trail) {
+        for(let i=0;i<p.trail.length;i++) {
+          const q=proj(p.trail[i].x,p.trail[i].y,lift);
+          const x=(q.x-pos.x)/pos.s,y=(q.y-pos.y)/pos.s;
+          ell(x,y,1.5+i*.6,1.5+i*.6,rgba(i%2?"#f472b6":"#67e8f9",(i+1)/16),null);
+        }
+      }
+      glowAt(0,0,28,"#f472b6",.9);
+      ctx.save();ctx.rotate(angle);
+      poly([-22,0,-6,-6,6,0,-6,6],"rgba(251,207,232,.55)",null);
+      ctx.restore();
+      ell(0,0,7.5,7.5,lg(-6,-6,6,6,"#ffffff","#fbcfe8","#db2777"),"#fdf2f8",1);
+      for(let i=0;i<2;i++) {
+        const a=t*9+i*Math.PI;
+        ell(Math.cos(a)*12,Math.sin(a)*5,2.4,2.4,i?"#67e8f9":"#fdf2f8",null);
+      }
     } else if(kind==="holy") {
       ctx.save();ctx.rotate(angle);
       glowAt(0,0,31,"#facc15",.9);
@@ -2538,6 +3038,7 @@
       else if(z.kind==="sanctuary")drawSanctuaryPillar(z,false);
     }
     for(const p of state.projectiles)drawProjectile(p);
+    for(const s of state.enemyShots)drawEnemyShot(s);
 
     for(const f of state.fx) {
       const a=clamp(f.life/f.maxLife,0,1),q=1-a;
@@ -2592,7 +3093,7 @@
     ctx.globalAlpha=1;
 
     // Ambient elemental motes.
-    const ambient=state.dragon.bp.archetype.accent;
+    const ambient=state.bp.archetype.accent;
     for(let i=0;i<26;i++) {
       const q=(state.elapsed*(.06+hash(i+4)*.05)+hash(i+30))%1;
       const x=60+hash(i+60)*(WORLD_W-120)+Math.sin(state.elapsed+i)*15;
@@ -2615,6 +3116,244 @@
     }
   }
 
+  // ===================== MINIONS / SUMMONS RENDERING =====================
+  function paintSlime(e, t, fl) {
+    const hop = Math.max(0, Math.sin(e.hop || 0));
+    const lift = hop * 16;
+    const land = hop < 0.12;
+    ctx.save(); ctx.translate(0, -lift); ctx.scale(land ? 1.12 : 0.95, land ? 0.88 : 1.08);
+    glowAt(0, -14, 26, e.color, .35);
+    ctx.globalAlpha *= .94;
+    path("M -24,0 C -26,-18 -14,-36 0,-38 C 14,-36 26,-18 24,0 Q 0,6 -24,0 Z",
+      fl ? "#ffffff" : lg(-18, -38, 18, 2, "#f8fafc", e.color, e.body), INK, 1.6);
+    ctx.globalAlpha /= .94;
+    ell(-9, -27, 6, 3.5, "rgba(255,255,255,.75)", null, 1, -.5);
+    glowAt(0, -10, 10, "#ffffff", .25);
+    for (const ex of [-7, 7]) {
+      ell(ex, -17, 4.2, 5.2, "#ffffff", INK, 1);
+      ell(ex + 1.2, -16, 2.1, 3, INK, null);
+      ell(ex + .4, -18, .9, .9, "#ffffff", null);
+    }
+    strokePts([-11, -24, -4, -21], INK, 1.6);
+    strokePts([11, -24, 4, -21], INK, 1.6);
+    path("M -4,-9 Q 0,-6 4,-9", null, INK, 1.4);
+    ctx.restore();
+  }
+
+  function paintDragonkin(e, t, fl) {
+    const walk = e.walkAmt || 0, ph = e.walkPhase || 0, sw = Math.sin(ph) * walk;
+    const B = fl ? "#ffffff" : e.body, A = e.color;
+    const ap = e.actTimer > 0 ? 1 - e.actTimer / 0.75 : 0;
+    path("M -6,-26 Q -26,-24 -36,-6 Q -22,-14 -4,-17 Z", lg(-36, -26, -4, -6, A, B, "#111827"), INK, 1.4);
+    for (const side of [-1, 1]) {
+      const st = sw * side * 5;
+      limb([side * 5, -26, side * 5 + st * .5, -13, side * 5 + st, -3], B, 6.5);
+      ell(side * 5 + st + 2, -2.5, 5.5, 2.6, "#1f1a24", INK, 1);
+    }
+    limb([-8, -46, -14, -36, -12, -29], B, 5.5);
+    path("M -11,-52 Q 0,-58 11,-52 L 12,-31 Q 0,-23 -12,-31 Z", lg(-12, -58, 12, -24, A, B, "#18121f"), INK, 1.5);
+    path("M -6,-50 L 6,-50 L 7,-31 Q 0,-27 -7,-31 Z", lg(0, -50, 0, -27, e.belly, "rgba(0,0,0,.15)"), null);
+    strokePts([-6, -44, 6, -44], "rgba(0,0,0,.28)", 1);
+    strokePts([-6, -38, 6, -38], "rgba(0,0,0,.28)", 1);
+    path("M 3,-54 Q 16,-56 17,-45 L 7,-43 Z", lg(3, -56, 17, -43, "#9ca3af", "#4b5563", "#1f2937"), INK, 1.2);
+    ctx.save(); ctx.translate(2, -60);
+    path("M -10,-2 C -10,-14 4,-16 10,-10 L 20,-7 Q 23,-3 19,0 L 6,3 Q -6,5 -10,-2 Z", lg(-10, -16, 22, 4, A, B, "#18121f"), INK, 1.5);
+    poly([-6, -11, -15, -22, -2, -13], "#e5e7eb", INK, 1);
+    poly([0, -13, -4, -25, 5, -14], "#f5f5f4", INK, 1);
+    ell(5, -7, 2.4, 2, "#fde047", INK, .6);
+    glowAt(5, -7, 6, "#fde047", .5);
+    strokePts([12, -1, 19, -2], "#18121f", 1);
+    ctx.restore();
+    const thrust = e.actTimer > 0 ? (ap < 0.6 ? -ap / 0.6 * 8 : (ap - 0.6) / 0.4 * 24) : 0;
+    limb([8, -46, 14, -38, 18 + thrust * .5, -38], B, 5.5);
+    strokePts([4 + thrust, -38, 48 + thrust, -40], INK, 4.5);
+    strokePts([4 + thrust, -38, 48 + thrust, -40], "#8b5a2b", 2.4);
+    poly([48 + thrust, -45, 63 + thrust, -40.5, 48 + thrust, -35], "#e2e8f0", INK, 1.1);
+    if (e.actTimer > 0 && ap > .6) glowAt(60 + thrust, -40, 14, A, .7);
+    ell(18 + thrust * .5, -38, 3.3, 3.3, B, INK, 1);
+  }
+
+  function paintHatchling(e, t, fl) {
+    const fly = -46 + Math.sin(t * 4 + e.walkPhase) * 4;
+    const flap = Math.sin(t * 14 + e.walkPhase);
+    const B = fl ? "#ffffff" : e.body, A = e.color;
+    ctx.save(); ctx.translate(0, fly);
+    ctx.save(); ctx.scale(1, .55 + flap * .4);
+    path("M -2,-6 Q -10,-34 -30,-30 Q -22,-20 -26,-12 Q -14,-14 -6,0 Z", lg(-30, -34, -2, 0, A, B, "#111827"), INK, 1.3);
+    ctx.restore();
+    path("M -10,2 Q -26,4 -33,15 Q -20,10 -8,8 Z", B, INK, 1.2);
+    poly([-33, 15, -38, 12, -36, 19], A, INK, .9);
+    ell(0, 0, 14, 11, lg(-14, -11, 14, 11, A, B, "#18121f"), INK, 1.5);
+    ell(3, 4, 8, 5, e.belly, null);
+    ell(13, -8, 9, 8, lg(4, -16, 22, 0, A, B, "#18121f"), INK, 1.4);
+    poly([18, -9, 28, -5, 18, -2], B, INK, 1);
+    ell(15, -10, 3, 3.4, "#ffffff", null);
+    ell(16, -10, 1.6, 2.4, INK, null);
+    poly([8, -14, 4, -24, 12, -15], "#f5f5f4", INK, .9);
+    ctx.save(); ctx.translate(2, -4); ctx.scale(1, .55 + flap * .45);
+    path("M 0,0 Q 4,-36 24,-34 Q 16,-24 20,-14 Q 8,-14 4,4 Z", lg(0, -36, 24, 4, "#ffffff", A, B), INK, 1.3);
+    ctx.restore();
+    if (e.actTimer > 0) glowAt(28, -5, 16, A, .85);
+    ctx.restore();
+  }
+
+  function paintShaman(e, t, fl) {
+    const B = fl ? "#ffffff" : e.body, A = e.color;
+    const raise = e.actTimer > 0 ? Math.sin((1 - e.actTimer / .8) * Math.PI) * 10 : 0;
+    path("M -10,-50 Q 0,-56 10,-50 L 14,-22 Q 20,-8 22,0 Q 0,4 -22,0 Q -18,-8 -14,-22 Z", lg(-20, -56, 22, 2, "#52525b", "#27272a", "#09090b"), INK, 1.5);
+    strokePts([-21, -2, 0, 1, 21, -2], A, 2);
+    path("M -4,-48 L 4,-48 L 7,0 L -7,0 Z", lg(0, -48, 0, 0, A, B), null);
+    strokePts([-12, -28, 12, -28], A, 2);
+    ctx.save(); ctx.translate(1, -58);
+    path("M -12,6 C -14,-10 -4,-18 6,-16 C 14,-14 16,-6 14,6 Z", "#27272a", INK, 1.5);
+    path("M 0,-6 L 16,-3 Q 18,1 14,3 L 2,4 Z", lg(0, -6, 18, 4, A, B), INK, 1.2);
+    poly([-8, -12, -16, -22, -4, -15], "#d6d3d1", INK, .9);
+    glowAt(6, -4, 8, "#fde047", .7);
+    ell(6, -4, 2, 1.6, "#fde047", null);
+    ctx.restore();
+    strokePts([16, -4, 16, -72 - raise], INK, 5);
+    strokePts([16, -4, 16, -72 - raise], "#57534e", 2.6);
+    poly([10, -72 - raise, 16, -84 - raise, 22, -72 - raise], "#3f3f46", INK, 1);
+    glowAt(16, -80 - raise, 16 + raise * 1.5, A, .85);
+    ell(16, -80 - raise, 5, 5, lg(11, -85 - raise, 21, -75 - raise, "#ffffff", A, B), INK, 1);
+    limb([6, -44, 12, -38, 16, -40 - raise * .5], "#27272a", 5);
+    if (e.actTimer > 0) for (let i = 0; i < 3; i++) { const a = t * 6 + i * 2.094; star(16 + Math.cos(a) * 12, -80 - raise + Math.sin(a) * 6, 3, A, a); }
+  }
+
+  function drawEnemy25(e) {
+    const p = proj(e.x, e.y);
+    const rise = clamp(e.spawnT / 0.6, 0, 1);
+    const sc = p.s * 1.28 * e.scale;
+    groundShadow(e.x, e.y, (e.radius * 1.3) * rise + 2, (e.radius * .55) * rise + 1);
+    if (e.elite) groundCircle(e.x, e.y, e.radius + 10 + Math.sin(state.elapsed * 6) * 2, "rgba(251,191,36,.08)", "rgba(251,191,36,.85)", 2);
+    else groundCircle(e.x, e.y, e.radius + 4, null, "rgba(239,68,68,.45)", 1.2);
+    ctx.save(); ctx.translate(p.x, p.y + (1 - rise) * 20 * p.s); ctx.scale(sc, sc);
+    ctx.globalAlpha *= rise;
+    if (e.elite) glowAt(0, -40, 60, "#fbbf24", .25 + .1 * Math.sin(state.elapsed * 5));
+    if (e.stun > 0) {
+      for (let i = 0; i < 3; i++) { const a = state.elapsed * 5 + i * 2.094; star(Math.cos(a) * 14, -e.def.top - 4 + Math.sin(a) * 4, 3.5, "#fde047", a); }
+    }
+    ctx.save(); ctx.scale(e.facing || 1, 1);
+    const t = state.elapsed, fl = e.flash > 0;
+    if (e.type === "slime") paintSlime(e, t, fl);
+    else if (e.type === "dragonkin") paintDragonkin(e, t, fl);
+    else if (e.type === "hatchling") paintHatchling(e, t, fl);
+    else paintShaman(e, t, fl);
+    ctx.restore();
+    if (e.elite) {
+      const cy = -e.def.top - 2;
+      poly([-9, cy, -9, cy - 8, -4.5, cy - 4, 0, cy - 10, 4.5, cy - 4, 9, cy - 8, 9, cy], lg(0, cy - 10, 0, cy, "#fff7cc", "#fbbf24", "#b45309"), INK, 1);
+    }
+    ctx.restore();
+    const topY = p.y - (e.def.top + (e.elite ? 14 : 6)) * sc;
+    const bw = e.elite ? 54 : 36;
+    ctx.fillStyle = "rgba(8,12,23,.9)"; ctx.fillRect(p.x - bw / 2 - 1, topY - 1, bw + 2, 6);
+    ctx.fillStyle = e.elite ? "#f59e0b" : "#ef4444"; ctx.fillRect(p.x - bw / 2, topY, bw * clamp(e.hp / e.maxHp, 0, 1), 4);
+    if (e.elite) {
+      ctx.save(); ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+      ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8,10,20,.9)"; ctx.strokeText("精英・" + e.def.name, p.x, topY - 5);
+      ctx.fillStyle = "#fde68a"; ctx.fillText("精英・" + e.def.name, p.x, topY - 5);
+      ctx.restore();
+    }
+  }
+
+  function paintWolf(s, t) {
+    const emp = s.empower > 0;
+    const c1 = emp ? "#fdf2f8" : "#f0f9ff", c2 = emp ? "#f472b6" : "#a78bfa", c3 = emp ? "#9d174d" : "#4c1d95";
+    const bite = s.actTimer > 0 ? Math.sin((1 - s.actTimer / .25) * Math.PI) : 0;
+    glowAt(0, -18, 36, c2, .45);
+    path("M -14,-22 Q -30,-30 -35,-42 Q -24,-35 -12,-28 Z", lg(-35, -42, -12, -22, c1, c2, c3), INK, 1.2);
+    const legs = [[-10, 0], [-5, Math.PI], [8, Math.PI], [13, 0]];
+    for (const L of legs) {
+      const sw = Math.sin((s.walkPhase || 0) + L[1]) * (s.walkAmt || 0) * 5;
+      limb([L[0], -15, L[0] + sw, -1], c2, 4);
+    }
+    ell(0, -20, 17, 9, lg(-17, -29, 17, -11, c1, c2, c3), INK, 1.4);
+    strokePts([-10, -25, 0, -27, 9, -25], "rgba(255,255,255,.7)", 1.2);
+    ctx.save(); ctx.translate(15 + bite * 5, -27 + bite * 2);
+    path("M -6,-4 L 10,-2 Q 15,0 13,4 L 2,6 Q -6,6 -7,0 Z", lg(-7, -5, 14, 6, c1, c2, c3), INK, 1.3);
+    poly([-5, -4, -3, -13, 2, -5], c2, INK, 1);
+    poly([0, -4, 4, -12, 6, -3], c1, INK, 1);
+    glowAt(4, -1, 6, "#fde047", .7);
+    ell(4, -1, 1.7, 1.4, "#fde047", null);
+    if (bite > .2) poly([8, 3, 14, 6, 9, 7], "#ffffff", INK, .6);
+    ctx.restore();
+    for (let i = 0; i < 3; i++) {
+      const q = (t * 1.6 + i / 3) % 1;
+      ell(-18 - q * 18, -26 - q * 10 + Math.sin(t * 5 + i) * 2, 2.6 * (1 - q), 2.6 * (1 - q), rgba(c2, .7 * (1 - q)), null);
+    }
+  }
+
+  function paintGolem(s, t) {
+    const slam = s.actTimer > 0 ? Math.sin((1 - s.actTimer / .45) * Math.PI) : 0;
+    const walk = Math.sin(s.walkPhase || 0) * (s.walkAmt || 0);
+    const st1 = "#b8b5d6", st2 = "#6b6890", st3 = "#2c2a44";
+    glowAt(0, -60, 80, "#f472b6", .3 + .1 * Math.sin(t * 3));
+    poly([-22, -32, -7, -32, -8 + walk * 4, 0, -24 + walk * 4, 0], lg(-22, -32, -7, 0, st1, st2, st3), INK, 1.6);
+    poly([7, -32, 22, -32, 24 - walk * 4, 0, 8 - walk * 4, 0], lg(7, -32, 22, 0, st1, st2, st3), INK, 1.6);
+    ctx.save(); ctx.translate(-27, -76); ctx.rotate(.25 + walk * .2);
+    poly([-8, -4, 6, -4, 8, 34, -10, 34], lg(-8, -4, 8, 34, st1, st2, st3), INK, 1.5);
+    ell(-1, 38, 11, 9, lg(-11, 30, 10, 47, st1, st2, st3), INK, 1.5);
+    ctx.restore();
+    path("M -32,-80 Q 0,-96 32,-80 L 27,-36 Q 0,-26 -27,-36 Z", lg(-32, -94, 32, -30, st1, st2, st3), INK, 2);
+    strokePts([-22, -72, -13, -62, -17, -50], "#f472b6", 1.8);
+    strokePts([20, -74, 13, -61, 19, -46], "#f472b6", 1.8);
+    strokePts([-24, -78, -6, -84], "rgba(255,255,255,.45)", 2);
+    const pulse = 1 + Math.sin(t * 5) * .08 + slam * .3;
+    glowAt(0, -58, 28 * pulse, "#f472b6", .85);
+    ell(0, -58, 8 * pulse, 9 * pulse, lg(-6, -66, 6, -50, "#ffffff", "#f9a8d4", "#db2777"), "#831843", 1.2);
+    path("M -13,-92 L 13,-92 L 15,-79 Q 0,-74 -15,-79 Z", lg(-15, -92, 15, -76, st1, st2, st3), INK, 1.6);
+    glowAt(-5, -85, 6, "#67e8f9", .8); glowAt(6, -85, 6, "#67e8f9", .8);
+    ell(-5, -85, 2.6, 1.6, "#cffafe", null); ell(6, -85, 2.6, 1.6, "#cffafe", null);
+    poly([-10, -92, -16, -104, -5, -93], "#f9a8d4", INK, 1);
+    poly([10, -92, 16, -104, 5, -93], "#f9a8d4", INK, 1);
+    ctx.save(); ctx.translate(28, -78); ctx.rotate(-.2 - slam * 2.2 + walk * .2);
+    poly([-6, -4, 8, -4, 10, 34, -8, 34], lg(-6, -4, 10, 34, st1, st2, st3), INK, 1.5);
+    ell(1, 39, 12, 10, lg(-11, 29, 13, 49, st1, st2, st3), INK, 1.5);
+    strokePts([-3, 36, 5, 42], "#f472b6", 1.5);
+    ctx.restore();
+  }
+
+  function drawSummon25(s) {
+    const p = proj(s.x, s.y);
+    const fade = clamp(Math.min(s.spawnT * 3, s.life * 1.5), 0, 1);
+    const sc = p.s * (s.kind === "golem" ? 1.15 : 1.1);
+    groundShadow(s.x, s.y, s.radius * 1.3, s.radius * .5);
+    groundCircle(s.x, s.y, s.radius + 4, null, rgba("#f472b6", .5 * fade), 1.5);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(sc, sc);
+    ctx.globalAlpha *= fade * (s.kind === "wolf" ? .92 : 1);
+    if (s.flash > 0) ctx.globalAlpha *= .6;
+    ctx.scale(s.facing || 1, 1);
+    if (s.kind === "golem") paintGolem(s, state.elapsed); else paintWolf(s, state.elapsed);
+    ctx.restore();
+    const topY = p.y - (s.kind === "golem" ? 112 : 50) * sc;
+    const bw = s.kind === "golem" ? 46 : 28;
+    ctx.save(); ctx.globalAlpha = fade;
+    ctx.fillStyle = "rgba(8,12,23,.85)"; ctx.fillRect(p.x - bw / 2 - 1, topY - 1, bw + 2, 5);
+    ctx.fillStyle = "#f472b6"; ctx.fillRect(p.x - bw / 2, topY, bw * clamp(s.hp / s.maxHp, 0, 1), 3);
+    ctx.fillStyle = "#c4b5fd"; ctx.fillRect(p.x - bw / 2, topY + 3.2, bw * clamp(s.life / s.maxLife, 0, 1), 1.3);
+    ctx.restore();
+  }
+
+  function drawPickup(pk) {
+    const bob = 16 + Math.sin(state.elapsed * 4 + pk.x) * 4;
+    groundShadow(pk.x, pk.y, 10, 4);
+    const p = proj(pk.x, pk.y, bob);
+    ctx.save(); ctx.globalAlpha = Math.min(1, pk.life * 1.5);
+    glowAt(p.x, p.y, 26 * p.s, "#4ade80", .85);
+    ell(p.x, p.y, 8 * p.s, 8 * p.s, lg(p.x - 6, p.y - 6, p.x + 6, p.y + 6, "#f0fdf4", "#86efac", "#15803d"), "#14532d", 1.2);
+    plus(p.x, p.y, 4.5 * p.s, "#ffffff");
+    ctx.restore();
+  }
+
+  function drawEnemyShot(s) {
+    const g = proj(s.x, s.y), p = proj(s.x, s.y, 26);
+    ctx.drawImage(shadowSprite, g.x - 7 * g.s, g.y - 3 * g.s, 14 * g.s, 6 * g.s);
+    glowAt(p.x, p.y, 24 * p.s, s.color, .9);
+    const r = s.r * p.s;
+    ell(p.x, p.y, r, r, lg(p.x - r, p.y - r, p.x + r, p.y + r, "#fff7ed", s.color, "#450a0a"), "#fee2e2", 1);
+  }
+
   function render() {
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,viewW,viewH);
@@ -2633,7 +3372,10 @@
 
     const queue=[];
     for(const o of ARENA_PROPS)queue.push({y:o.y,draw:()=>drawProp(o)});
-    queue.push({y:state.dragon.y,draw:()=>drawDragon25(state.dragon)});
+    if(state.dragon)queue.push({y:state.dragon.y,draw:()=>drawDragon25(state.dragon)});
+    for(const e of state.enemies)queue.push({y:e.y,draw:()=>drawEnemy25(e)});
+    for(const s of state.summons)queue.push({y:s.y,draw:()=>drawSummon25(s)});
+    for(const pk of state.pickups)queue.push({y:pk.y,draw:()=>drawPickup(pk)});
     for(const h of state.heroes)queue.push({y:h.y,draw:()=>drawHero25(h)});
     for(const z of state.zones) {
       if(z.kind==="sanctuary")queue.push({y:z.y-35,draw:()=>drawSanctuaryPillar(z,true)});
@@ -2646,69 +3388,99 @@
 
   function updateHUD() {
     if (!state) return;
-    const d = state.dragon;
-    const hpPct = Math.max(0, (d.hp / d.maxHp) * 100);
-    document.getElementById("bossNameText").textContent = d.bp.fullName;
-    document.getElementById("bossTraitsText").textContent = d.bp.horn.label + " · " + d.bp.wing.label + " · " + d.bp.tail.label;
-    const badge = document.getElementById("bossPhaseBadge");
-    badge.textContent = d.phase === 2 ? "🔥 第二階段狂暴" : "第一階段";
-    badge.style.background = d.phase === 2 ? "rgba(239,68,68,0.35)" : "rgba(255,255,255,0.1)";
-    const fill = document.getElementById("bossHpFill");
-    fill.style.width = hpPct.toFixed(1) + "%";
-    fill.style.background = "linear-gradient(90deg, " + d.bp.archetype.body + ", " + d.bp.archetype.accent + ")";
-    document.getElementById("bossHpText").textContent = d.hp + " / " + d.maxHp;
-
-    state.heroes.forEach(h => {
-      const card = document.getElementById("heroCard_" + h.id);
-      if (!card) return;
-      card.classList.toggle("active", h.id === state.controlledId);
-      card.classList.toggle("dead", !h.alive);
-      card.querySelector(".hero-tag").textContent = h.id === state.controlledId ? "操控中" : (h.alive ? "AI" : "倒地");
-      card.querySelector(".hp-fill").style.width = ((h.hp / h.maxHp) * 100).toFixed(1) + "%";
-      card.querySelector(".sh-fill").style.width = Math.min(100, (h.shield / 220) * 100).toFixed(1) + "%";
-    });
-
-    const ctrl = state.heroes.find(h => h.id === state.controlledId);
-    if (ctrl) {
-      [
-        { id: "atk", icon: ctrl.def.atkIcon, name: ctrl.def.atkName, cd: ctrl.atkCd },
-        { id: "q", icon: ctrl.def.qIcon, name: ctrl.def.qName, cd: ctrl.qCd },
-        { id: "e", icon: ctrl.def.eIcon, name: ctrl.def.eName, cd: ctrl.eCd },
-        { id: "sp", icon: ctrl.def.spIcon, name: ctrl.def.spName, cd: ctrl.spCd }
-      ].forEach(s => {
-        const el = document.getElementById("skillSlot_" + s.id);
-        if (!el) return;
-        el.querySelector(".skill-icon").textContent = s.icon;
-        el.querySelector(".skill-name").textContent = s.name;
-        const cdEl = el.querySelector(".skill-cd");
-        if (s.cd > 0.05) { cdEl.textContent = s.cd.toFixed(1); cdEl.classList.remove("ready"); }
-        else { cdEl.classList.add("ready"); }
-      });
+    const s = state.stage, sub = state.sub;
+    const track = document.getElementById("stageTrack");
+    const key = s + "-" + sub + "-" + state.mode;
+    if (track.dataset.key !== key) {
+      track.dataset.key = key;
+      let html = '<span class="st-stage">第 ' + s + ' 關・' + stageName(s) + '</span>';
+      for (let i = 1; i <= 4; i++) {
+        const done = i < sub || (i === sub && (state.mode === "clear" || state.mode === "bossDown"));
+        const cls = done ? "done" : i === sub ? "cur" : "";
+        const label = i === 4 ? s + "-BOSS 🐉" : s + "-" + i;
+        html += '<span class="st-pip ' + cls + '">' + (done ? "✔ " : "") + label + '</span>';
+      }
+      track.innerHTML = html;
     }
+
+    const nameEl = document.getElementById("bossNameText");
+    const traitsEl = document.getElementById("bossTraitsText");
+    const badge = document.getElementById("bossPhaseBadge");
+    const fill = document.getElementById("bossHpFill");
+    const hpText = document.getElementById("bossHpText");
+    const d = state.dragon;
+    if (sub === 4 && d) {
+      const hpPct = Math.max(0, (d.hp / d.maxHp) * 100);
+      nameEl.textContent = d.bp.fullName;
+      traitsEl.textContent = s + "-BOSS ｜ " + d.bp.horn.label + " · " + d.bp.wing.label + " · " + d.bp.tail.label;
+      badge.textContent = d.phase === 2 ? "🔥 第二階段狂暴" : "第一階段";
+      badge.style.background = d.phase === 2 ? "rgba(239,68,68,0.35)" : "rgba(255,255,255,0.1)";
+      fill.style.width = hpPct.toFixed(1) + "%";
+      fill.style.background = "linear-gradient(90deg, " + d.bp.archetype.body + ", " + d.bp.archetype.accent + ")";
+      hpText.textContent = d.hp + " / " + d.maxHp;
+    } else {
+      const remain = state.spawnQueue.length + state.enemies.length;
+      const total = Math.max(1, state.waveTotal);
+      nameEl.textContent = s + "-" + sub + "　" + SUB_NAMES[sub - 1];
+      traitsEl.textContent = "本關 BOSS：" + state.bp.fullName;
+      badge.textContent = state.mode === "clear" ? "✅ 已清除" : state.mode === "intro" ? "準備中…" : "剩餘敵人 " + remain;
+      badge.style.background = state.mode === "clear" ? "rgba(34,197,94,0.3)" : "rgba(239,68,68,0.25)";
+      fill.style.width = ((remain / total) * 100).toFixed(1) + "%";
+      fill.style.background = "linear-gradient(90deg, #7f1d1d, #ef4444)";
+      hpText.textContent = "敵人 " + remain + " / " + state.waveTotal;
+    }
+
+    const h = state.hero;
+    const card = document.getElementById("heroCard_main");
+    if (card) {
+      card.classList.toggle("dead", !h.alive);
+      let tag = h.alive ? "單人出戰" : "倒地";
+      if (h.id === "summoner" && h.alive) {
+        const w = state.summons.filter(x => x.kind === "wolf").length, g = state.summons.some(x => x.kind === "golem");
+        tag = "靈狼×" + w + (g ? "・巨像" : "");
+      }
+      card.querySelector(".hero-tag").textContent = tag;
+      card.querySelector(".hp-fill").style.width = ((h.hp / h.maxHp) * 100).toFixed(1) + "%";
+      card.querySelector(".sh-fill").style.width = Math.min(100, (h.shield / 340) * 100).toFixed(1) + "%";
+      card.querySelector(".hero-hp-text").textContent = "HP " + Math.ceil(h.hp) + " / " + h.maxHp + (h.shield > 0 ? "　🛡️" + Math.round(h.shield) : "");
+    }
+
+    [
+      { id: "atk", icon: h.def.atkIcon, name: h.def.atkName, cd: h.atkCd },
+      { id: "q", icon: h.def.qIcon, name: h.def.qName, cd: h.qCd },
+      { id: "e", icon: h.def.eIcon, name: h.def.eName, cd: h.eCd },
+      { id: "sp", icon: h.def.spIcon, name: h.def.spName, cd: h.spCd }
+    ].forEach(sl => {
+      const el = document.getElementById("skillSlot_" + sl.id);
+      if (!el) return;
+      el.querySelector(".skill-icon").textContent = sl.icon;
+      el.querySelector(".skill-name").textContent = sl.name;
+      const cdEl = el.querySelector(".skill-cd");
+      if (sl.cd > 0.05) { cdEl.textContent = sl.cd.toFixed(1); cdEl.classList.remove("ready"); }
+      else { cdEl.classList.add("ready"); }
+    });
   }
 
-  function buildPartyAndSkillDOM() {
+  function buildHudDOM() {
     const strip = document.getElementById("partyStrip");
     strip.innerHTML = "";
-    CLASS_DEFS.forEach(def => {
-      const div = document.createElement("div");
-      div.className = "hero-card";
-      div.id = "heroCard_" + def.id;
-      div.innerHTML =
-        '<div class="hero-top">' +
-          '<span style="color:' + def.accent + '">' + def.name + '</span>' +
-          '<span class="hero-tag">AI</span>' +
-          '<span class="hero-key">' + def.key + '</span>' +
-        '</div>' +
-        '<div class="mini-bar"><div class="mini-bar-fill hp-fill" style="background:' + def.color + ';width:100%"></div></div>' +
-        '<div class="mini-bar shield-bar"><div class="mini-bar-fill sh-fill" style="background:#60a5fa;width:0%"></div></div>';
-      const portrait=document.createElement("canvas");
-      portrait.className="party-portrait";portrait.width=72;portrait.height=72;
-      renderPortrait(portrait,def.id,false);
-      div.querySelector(".hero-top").prepend(portrait);
-      div.addEventListener("click", () => switchHero(def.id));
-      strip.appendChild(div);
-    });
+    const def = state.hero.def;
+    const div = document.createElement("div");
+    div.className = "hero-card active solo";
+    div.id = "heroCard_main";
+    div.innerHTML =
+      '<div class="hero-top">' +
+        '<span style="color:' + def.accent + '">' + def.name + '</span>' +
+        '<span class="hero-tag">單人出戰</span>' +
+      '</div>' +
+      '<div class="mini-bar"><div class="mini-bar-fill hp-fill" style="background:' + def.color + ';width:100%"></div></div>' +
+      '<div class="mini-bar shield-bar"><div class="mini-bar-fill sh-fill" style="background:#60a5fa;width:0%"></div></div>' +
+      '<div class="hero-hp-text"></div>';
+    const portrait = document.createElement("canvas");
+    portrait.className = "party-portrait"; portrait.width = 72; portrait.height = 72;
+    renderPortrait(portrait, def.id, false);
+    div.querySelector(".hero-top").prepend(portrait);
+    strip.appendChild(div);
 
     const bar = document.getElementById("skillBar");
     bar.innerHTML = "";
@@ -2717,36 +3489,28 @@
       { id: "q", key: "Q", fn: () => triggerControlled("q") },
       { id: "e", key: "E", fn: () => triggerControlled("e") },
       { id: "sp", key: "Space", fn: () => triggerControlled("sp") }
-    ].forEach(s => {
+    ].forEach(sl => {
       const btn = document.createElement("button");
       btn.className = "skill-slot";
-      btn.id = "skillSlot_" + s.id;
+      btn.id = "skillSlot_" + sl.id;
       btn.innerHTML =
-        '<span class="skill-key">' + s.key + '</span>' +
+        '<span class="skill-key">' + sl.key + '</span>' +
         '<span class="skill-icon"></span>' +
         '<span class="skill-name"></span>' +
         '<span class="skill-cd ready"></span>';
-      btn.addEventListener("click", s.fn);
+      btn.addEventListener("click", sl.fn);
       bar.appendChild(btn);
     });
   }
 
-  function switchHero(id) {
-    if (!state || !state.running) return;
-    const target = state.heroes.find(h => h.id === id);
-    if (target && target.alive) {
-      state.controlledId = id;
-      spawnParticles(target.x, target.y, "#fbbf24", 10, 90, 4, 0.35);
-    }
-  }
-
   function triggerControlled(action) {
     if (!state || !state.running) return;
-    const h = state.heroes.find(x => x.id === state.controlledId);
+    const h = state.hero;
     if (!h || !h.alive) return;
     syncMouse();
-    const tx = (joy.active || touchMode) ? state.dragon.x : mouse.worldX;
-    const ty = (joy.active || touchMode) ? state.dragon.y : mouse.worldY;
+    const ap = aimPoint(h);
+    const tx = (joy.active || touchMode) ? ap.x : mouse.worldX;
+    const ty = (joy.active || touchMode) ? ap.y : mouse.worldY;
     if (action === "atk") performAttack(h, tx, ty);
     else if (action === "q") performSkillQ(h, tx, ty);
     else if (action === "e") performSkillE(h, tx, ty);
@@ -2761,12 +3525,16 @@
     }
   }
 
+  let bestStage = 0;
+  try { bestStage = parseInt(localStorage.getItem("dragonSoloBest") || "0", 10) || 0; } catch (err) { bestStage = 0; }
+
   function renderStartMenu() {
     const bp = pendingBlueprint;
     document.getElementById("startDragonInfo").innerHTML =
-      '<span style="color:' + bp.archetype.accent + '">本次遭遇巨龍：</span>' +
+      '<span style="color:' + bp.archetype.accent + '">第 1 關 BOSS：</span>' +
       '<strong>' + bp.fullName + '</strong>（HP ' + bp.maxHp + '）<br>' +
-      '<span style="color:#94a3b8">外觀特徵：' + bp.horn.label + ' · ' + bp.wing.label + ' · ' + bp.tail.label + ' ｜ ' + bp.archetype.flavor + '</span>';
+      '<span style="color:#94a3b8">外觀特徵：' + bp.horn.label + ' · ' + bp.wing.label + ' · ' + bp.tail.label + ' ｜ ' + bp.archetype.flavor + '</span>' +
+      (bestStage > 0 ? '<br><span style="color:#fde68a">🏅 最高紀錄：已通過第 ' + bestStage + ' 關</span>' : '');
 
     const grid = document.getElementById("classGrid");
     grid.innerHTML = "";
@@ -2776,12 +3544,12 @@
       card.className = "class-card" + (def.id === selectedStartClass ? " selected" : "");
       card.innerHTML =
         '<div class="class-head"><span class="class-dot" style="background:' + def.color + '"></span>' +
-        '<span class="class-name">' + def.name + '</span></div>' +
+        '<span class="class-name">' + def.name + '</span>' + (def.isNew ? '<span class="class-new">NEW</span>' : '') + '</div>' +
         '<div class="class-role">' + def.role + '</div>' +
         '<div class="class-skills">' + def.desc + '</div>';
-      const portrait=document.createElement("canvas");
-      portrait.className="class-portrait";portrait.width=180;portrait.height=160;
-      renderPortrait(portrait,def.id,true);
+      const portrait = document.createElement("canvas");
+      portrait.className = "class-portrait"; portrait.width = 180; portrait.height = 160;
+      renderPortrait(portrait, def.id, true);
       card.prepend(portrait);
       card.addEventListener("click", () => {
         selectedStartClass = def.id;
@@ -2791,58 +3559,71 @@
     });
   }
 
-  function startBattle(usePending = true) {
-    const bp = usePending ? pendingBlueprint : generateDragonBlueprint();
+  function startStage(stage, bp) {
+    state = createRun(selectedStartClass, stage, bp);
     pendingBlueprint = bp;
-    state = createBattle(selectedStartClass, bp);
     document.getElementById("startOverlay").classList.add("hidden");
     document.getElementById("endOverlay").classList.add("hidden");
     document.getElementById("topHud").style.display = "flex";
     document.getElementById("bottomHud").style.display = "flex";
-    document.getElementById("btnNewDragon").style.display = "inline-block";
-    buildPartyAndSkillDOM();
-    Sound.roar();
-    showBanner("🐉 " + bp.fullName + " 降臨！（" + bp.horn.label + " · " + bp.wing.label + " · " + bp.tail.label + "）", 3.2);
+    document.getElementById("stageTrack").dataset.key = "";
+    buildHudDOM();
+    startSub(1);
   }
 
-  function endBattle(victory) {
+  function startBattle(usePending = true) {
+    startStage(1, usePending ? pendingBlueprint : generateDragonBlueprint());
+  }
+
+  function endStage(victory) {
+    if (state.ended) return;
     state.running = false;
     state.ended = true;
     state.result = victory ? "victory" : "defeat";
     if (victory) Sound.victory();
     else Sound.defeat();
+    document.getElementById("bossBanner").classList.remove("show");
+    const s = state.stage, h = state.hero;
+    if (victory && s > bestStage) {
+      bestStage = s;
+      try { localStorage.setItem("dragonSoloBest", String(s)); } catch (err) { /* ignore */ }
+    }
+    const progress = state.sub === 4 ? s + "-BOSS" : s + "-" + state.sub;
+    document.getElementById("endTitle").textContent = victory ? "🏆 第 " + s + " 關 討伐成功！" : "💀 挑戰失敗…";
+    document.getElementById("endSub").textContent = victory
+      ? "成功擊敗 " + state.bp.fullName + "！下一關將遇見更強的全新巨龍與龍裔大軍。"
+      : h.def.name + " 倒在 " + progress + "（" + (state.sub === 4 ? state.bp.fullName : SUB_NAMES[state.sub - 1]) + "）";
+    let meta = "<span>⏱️ 本關時間：<strong>" + state.elapsed.toFixed(1) + " 秒</strong></span>" +
+      "<span>🏅 最高紀錄：<strong>第 " + bestStage + " 關</strong></span>";
+    if (state.dragon) meta += "<span>🐉 巨龍剩餘血量：<strong>" + state.dragon.hp + " / " + state.dragon.maxHp + "</strong></span>";
+    document.getElementById("endMeta").innerHTML = meta;
 
-    document.getElementById("endTitle").textContent = victory ? "🏆 討伐成功！" : "💀 全隊陣亡…";
-    document.getElementById("endSub").textContent =
-      (victory ? "成功擊敗 " : "惜敗於 ") + state.dragon.bp.fullName +
-      "（" + state.dragon.bp.horn.label + " · " + state.dragon.bp.wing.label + " · " + state.dragon.bp.tail.label + "）";
-    document.getElementById("endMeta").innerHTML =
-      "<span>⏱️ 戰鬥時間：<strong>" + state.elapsed.toFixed(1) + " 秒</strong></span>" +
-      "<span>🐉 巨龍剩餘血量：<strong>" + state.dragon.hp + " / " + state.dragon.maxHp + "</strong></span>";
-
+    const rows = [
+      ["職業", '<strong style="color:' + h.def.accent + '">' + h.def.name + "・" + h.def.title + "</strong>"],
+      ["關卡進度", "第 " + s + " 關・" + stageName(s) + "（" + (victory ? s + "-BOSS 通關 ✅" : "止步 " + progress) + "）"],
+      ["輸出傷害", h.stats.damage.toLocaleString()],
+      ["承受傷害", h.stats.taken.toLocaleString()],
+      ["治療量", h.stats.healing.toLocaleString()],
+      ["擊殺小怪", String(h.stats.kills)]
+    ];
     const tbody = document.getElementById("endStatsBody");
     tbody.innerHTML = "";
-    state.heroes.forEach(h => {
+    rows.forEach(r => {
       const tr = document.createElement("tr");
-      tr.innerHTML =
-        '<td><strong style="color:' + h.def.accent + '">' + h.def.name + '</strong></td>' +
-        '<td>' + h.stats.damage.toLocaleString() + '</td>' +
-        '<td>' + h.stats.taken.toLocaleString() + '</td>' +
-        '<td>' + h.stats.healing.toLocaleString() + '</td>' +
-        '<td>' + (h.alive ? "✅ 存活" : "☠️ 倒地") + '</td>';
+      tr.innerHTML = "<td>" + r[0] + "</td><td>" + r[1] + "</td>";
       tbody.appendChild(tr);
     });
+    const next = document.getElementById("btnNextStage");
+    next.style.display = victory ? "" : "none";
+    next.textContent = "▶ 前往第 " + (s + 1) + " 關";
+    document.getElementById("btnRetryStage").textContent = "🔁 重新挑戰第 " + s + " 關";
     document.getElementById("endOverlay").classList.remove("hidden");
   }
 
   window.addEventListener("keydown", e => {
     keys[e.code] = true;
     if (!state || !state.running) return;
-    if (e.code === "Digit1") switchHero("mage");
-    else if (e.code === "Digit2") switchHero("knight");
-    else if (e.code === "Digit3") switchHero("archer");
-    else if (e.code === "Digit4") switchHero("priest");
-    else if (e.code === "KeyQ") triggerControlled("q");
+    if (e.code === "KeyQ") triggerControlled("q");
     else if (e.code === "KeyE") triggerControlled("e");
     else if (e.code === "Space") { e.preventDefault(); triggerControlled("sp"); }
   });
@@ -2915,19 +3696,31 @@
     renderStartMenu();
   });
   document.getElementById("btnStartGame").addEventListener("click", () => startBattle(true));
-  document.getElementById("btnNextDragon").addEventListener("click", () => startBattle(false));
-  document.getElementById("btnNewDragon").addEventListener("click", () => startBattle(false));
+  document.getElementById("btnNextStage").addEventListener("click", () => {
+    if (!state) return;
+    startStage(state.stage + 1, generateDragonBlueprint());
+  });
+  document.getElementById("btnRetryStage").addEventListener("click", () => {
+    if (!state) return;
+    startStage(state.stage, state.bp);
+  });
+  document.getElementById("btnRestartRun").addEventListener("click", () => startStage(1, generateDragonBlueprint()));
   document.getElementById("btnBackMenu").addEventListener("click", () => {
     pendingBlueprint = generateDragonBlueprint();
+    state = null;
+    document.getElementById("topHud").style.display = "none";
+    document.getElementById("bottomHud").style.display = "none";
     renderStartMenu();
     document.getElementById("endOverlay").classList.add("hidden");
     document.getElementById("startOverlay").classList.remove("hidden");
   });
 
+  // Debug / test hooks.
   window.__DRAGON_RAID__ = {
     getState: () => state,
-    startNow: (cls) => { if (cls) selectedStartClass = cls; startBattle(true); },
-    nextDragon: () => startBattle(false),
+    startNow: (cls, stage) => { if (cls) selectedStartClass = cls; startStage(stage || 1, pendingBlueprint); },
+    skipToSub: (n) => { if (state) { state.enemies = []; state.spawnQueue = []; startSub(n); } },
+    killAll: () => { if (state) { state.spawnQueue = []; hostiles().forEach(t => damageHostile(t, 999999)); } },
     project: (x,y) => {updateView();return proj(x,y);},
     damageDragon: damageDragon,
     damageHero: damageHero
